@@ -95,5 +95,26 @@ CREATE TABLE IF NOT EXISTS inscripcion (
 );
 
 -- =========================================================
+-- TABLA: codigo_verificacion
+-- Códigos temporales para verificar el registro y recuperar la
+-- contraseña (también en sql/codigo_verificacion.sql).
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS codigo_verificacion (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(150) NOT NULL,
+    tipo VARCHAR(20) NOT NULL,
+    codigo_hash VARCHAR(100) NOT NULL,
+    nombre VARCHAR(100) NULL,
+    password_hash VARCHAR(255) NULL,
+    intentos INT NOT NULL DEFAULT 0,
+    usado BOOLEAN NOT NULL DEFAULT FALSE,
+    expira_en DATETIME NOT NULL,
+    creado_en DATETIME NOT NULL,
+
+    INDEX idx_codigo_email_tipo (email, tipo, creado_en)
+);
+
+-- =========================================================
 -- Fin del esquema
 -- =========================================================

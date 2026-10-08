@@ -7,9 +7,9 @@ import jakarta.validation.constraints.*;
  * DTO para Usuario con validaciones
  *
  * El DTO solo comprueba que el email tenga estructura de correo válida.
- * El dominio permitido según el rol (gmail/hotmail para usuario,
- * _Administrador@sportcourt.com.pe para admin) es regla de negocio y se
- * valida en UsuarioService.
+ * El formato permitido según el rol (cualquier correo válido fuera de
+ * @sportcourt.com.pe para usuario, _Administrador@sportcourt.com.pe para
+ * admin) es regla de negocio y se valida en UsuarioService.
  */
 public class UsuarioDTO {
 

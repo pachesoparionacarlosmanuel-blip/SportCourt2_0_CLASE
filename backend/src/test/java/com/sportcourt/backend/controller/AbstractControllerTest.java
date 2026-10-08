@@ -101,6 +101,15 @@ abstract class AbstractControllerTest {
     }
 
     /**
+     * Sesión anónima con solo la cookie/token CSRF, como la de un visitante
+     * que usa endpoints públicos que modifican datos (registro, recuperación).
+     */
+    protected Session sesionAnonima() throws Exception {
+        String[] csrf = obtenerCsrf();
+        return new Session(csrf[0], csrf[1]);
+    }
+
+    /**
      * Ejecuta el flujo real GET /api/csrf -> POST /api/login (con cookie +
      * header X-XSRF-TOKEN) y devuelve la sesión autenticada resultante
      * (cookie de sesión JSESSIONID + cookie/token CSRF, reutilizables en

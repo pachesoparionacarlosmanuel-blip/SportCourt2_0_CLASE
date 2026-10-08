@@ -21,7 +21,10 @@ async function parseApiError(respuesta, mensajePorDefecto) {
 
 // Formato de correo según el rol (misma regla que UsuarioService).
 // Solo mejora la experiencia: la validación real la hace el backend.
-const EMAIL_USUARIO_RE = /^[A-Za-z0-9._%+-]+@(gmail|hotmail)\.com$/i;
+// Usuario: cualquier correo con formato válido (sin lista cerrada de
+// dominios), excepto el dominio reservado de administradores.
+const EMAIL_USUARIO_RE = /^(?=.{3,150}$)[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+const DOMINIO_ADMIN_RE = /@(.+\.)?sportcourt\.com\.pe$/i;
 const EMAIL_ADMIN_RE = /^[A-Z][a-z]+[A-Z][a-z]+_Administrador@sportcourt\.com\.pe$/;
 function validarEmailSegunRol(email, rol) {
   const valor = String(email || '').trim();
@@ -30,9 +33,9 @@ function validarEmailSegunRol(email, rol) {
       ? ''
       : 'El correo de un administrador debe tener el formato PrimerNombrePrimerApellido_Administrador@sportcourt.com.pe (ej.: CarlosPacheco_Administrador@sportcourt.com.pe)';
   }
-  return EMAIL_USUARIO_RE.test(valor)
-    ? ''
-    : 'El correo de un usuario debe terminar en @gmail.com o @hotmail.com';
+  if (!EMAIL_USUARIO_RE.test(valor)) return 'El correo no tiene un formato válido';
+  if (DOMINIO_ADMIN_RE.test(valor)) return 'El dominio @sportcourt.com.pe está reservado para administradores';
+  return '';
 }
 
 // Confirma que la respuesta de la API tenga la forma esperada (array) antes
@@ -125,12 +128,24 @@ if (loginForm) {
     const password = document.getElementById('password').value;
 
     try {
+      const csrfRespuesta = await fetch(API_URL + '/csrf', {
+        credentials: 'include'
+      });
+      if (!csrfRespuesta.ok) {
+        throw new Error('No se pudo obtener el token CSRF: HTTP ' + csrfRespuesta.status);
+      }
+
+      const csrf = await csrfRespuesta.json();
+      if (csrf.headerName !== 'X-XSRF-TOKEN' || !csrf.token) {
+        throw new Error('La respuesta de /api/csrf no contiene un token válido');
+      }
+
       const respuesta = await fetch(API_URL + '/login', {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'X-XSRF-TOKEN': await getCsrfTokenAsync()
+          [csrf.headerName]: csrf.token
         },
         body: JSON.stringify({ email: email, password: password })
       });
@@ -166,6 +181,244 @@ if (guestLink) {
     localStorage.setItem('sportcourt_role', 'invitado');
     localStorage.setItem('sportcourt_user_name', 'Invitado');
     window.location.href = 'index.html';
+  });
+}
+
+// ---------------------------------------------
+// Registro con verificación de correo y recuperación de contraseña
+// (login.html). Las validaciones de aquí solo mejoran la experiencia:
+// las reglas reales (formato, duplicados, código, expiración, BCrypt)
+// las aplica el backend.
+// ---------------------------------------------
+const authPanels = document.querySelectorAll('[data-auth-panel]');
+if (authPanels.length) {
+  // Datos del registro en curso: solo en memoria (nunca en localStorage),
+  // para poder reenviar el código sin volver a pedirlos.
+  let registroPendiente = null;
+  let emailRecuperacion = '';
+
+  const CODIGO_RE = /^\d{6}$/;
+
+  function mostrarPanel(id) {
+    authPanels.forEach(function (panel) { panel.hidden = panel.id !== id; });
+    const panel = document.getElementById(id);
+    panel.querySelectorAll('.auth-msg').forEach(function (msg) { msg.hidden = true; });
+    const primerCampo = panel.querySelector('input');
+    if (primerCampo) primerCampo.focus();
+  }
+
+  // textContent (no innerHTML): los mensajes del backend nunca se
+  // interpretan como HTML.
+  function mostrarMensaje(contenedor, texto, tipo) {
+    const msg = contenedor.querySelector('.auth-msg');
+    msg.textContent = texto;
+    msg.className = 'auth-msg ' + tipo;
+    msg.hidden = false;
+  }
+
+  function validarPasswords(password, confirmar) {
+    if (password.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+    if (password.length > 72) return 'La contraseña no puede superar 72 caracteres';
+    if (password !== confirmar) return 'Las contraseñas no coinciden';
+    return '';
+  }
+
+  async function postPublico(ruta, datos) {
+    return fetch(API_URL + ruta, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-XSRF-TOKEN': await getCsrfTokenAsync()
+      },
+      body: JSON.stringify(datos)
+    });
+  }
+
+  // Deshabilita el botón mientras la petición está en curso para evitar
+  // envíos dobles; muestra un error genérico si no hay conexión.
+  async function conBoton(boton, contenedor, accion) {
+    boton.disabled = true;
+    try {
+      await accion();
+    } catch (error) {
+      console.error('Error al conectar con el backend:', error);
+      mostrarMensaje(contenedor, 'No se pudo conectar con el servidor.', 'error');
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  function volverAlLogin(email, mensaje) {
+    mostrarPanel('panel-login');
+    document.getElementById('email').value = email;
+    document.getElementById('password').value = '';
+    document.getElementById('password').focus();
+    mostrarMensaje(document.getElementById('login-form'), mensaje, 'ok');
+  }
+
+  // Navegación entre paneles
+  document.getElementById('signup-link').addEventListener('click', function (e) {
+    e.preventDefault();
+    mostrarPanel('panel-registro');
+  });
+  document.getElementById('forgot-link').addEventListener('click', function (e) {
+    e.preventDefault();
+    document.getElementById('olvido-email').value = document.getElementById('email').value.trim();
+    mostrarPanel('panel-olvido');
+  });
+  document.querySelectorAll('[data-auth-go]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      e.preventDefault();
+      mostrarPanel(link.dataset.authGo);
+    });
+  });
+
+  // Registro paso 1: datos -> se envía el código al correo
+  const registroForm = document.getElementById('registro-form');
+  registroForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const datos = {
+      nombre: document.getElementById('registro-nombre').value.trim(),
+      email: document.getElementById('registro-email').value.trim(),
+      password: document.getElementById('registro-password').value,
+      confirmarPassword: document.getElementById('registro-confirmar').value
+    };
+
+    const error = !datos.nombre
+      ? 'El nombre es requerido'
+      : validarEmailSegunRol(datos.email, 'usuario') || validarPasswords(datos.password, datos.confirmarPassword);
+    if (error) {
+      mostrarMensaje(registroForm, error, 'error');
+      return;
+    }
+
+    conBoton(registroForm.querySelector('.submit-btn'), registroForm, async function () {
+      const respuesta = await postPublico('/registro/solicitar-codigo', datos);
+      if (!respuesta.ok) {
+        mostrarMensaje(registroForm, await parseApiError(respuesta, 'No se pudo enviar el código.'), 'error');
+        return;
+      }
+      registroPendiente = datos;
+      document.getElementById('verificar-email-destino').textContent = datos.email;
+      document.getElementById('verificar-codigo').value = '';
+      mostrarPanel('panel-verificar');
+      mostrarMensaje(verificarForm, 'Te enviamos un código. Revisa también la carpeta de spam.', 'ok');
+    });
+  });
+
+  // Registro paso 2: código -> se crea la cuenta
+  const verificarForm = document.getElementById('verificar-form');
+  verificarForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const codigo = document.getElementById('verificar-codigo').value.trim();
+    if (!registroPendiente) {
+      mostrarPanel('panel-registro');
+      return;
+    }
+    if (!CODIGO_RE.test(codigo)) {
+      mostrarMensaje(verificarForm, 'El código debe tener 6 dígitos', 'error');
+      return;
+    }
+
+    conBoton(verificarForm.querySelector('.submit-btn'), verificarForm, async function () {
+      const respuesta = await postPublico('/registro/verificar', { email: registroPendiente.email, codigo: codigo });
+      if (!respuesta.ok) {
+        mostrarMensaje(verificarForm, await parseApiError(respuesta, 'No se pudo verificar el código.'), 'error');
+        return;
+      }
+      const email = registroPendiente.email;
+      registroPendiente = null;
+      registroForm.reset();
+      volverAlLogin(email, '¡Cuenta creada y correo verificado! Ya puedes iniciar sesión.');
+    });
+  });
+
+  document.getElementById('verificar-reenviar').addEventListener('click', function () {
+    const boton = this;
+    if (!registroPendiente) {
+      mostrarPanel('panel-registro');
+      return;
+    }
+    conBoton(boton, verificarForm, async function () {
+      const respuesta = await postPublico('/registro/solicitar-codigo', registroPendiente);
+      if (!respuesta.ok) {
+        mostrarMensaje(verificarForm, await parseApiError(respuesta, 'No se pudo reenviar el código.'), 'error');
+        return;
+      }
+      mostrarMensaje(verificarForm, 'Te enviamos un código nuevo. El anterior ya no es válido.', 'ok');
+    });
+  });
+
+  // Recuperación paso 1: correo -> respuesta siempre genérica
+  const olvidoForm = document.getElementById('olvido-form');
+
+  async function solicitarCodigoRecuperacion(contenedor) {
+    const respuesta = await postPublico('/password/solicitar-codigo', { email: emailRecuperacion });
+    if (!respuesta.ok) {
+      mostrarMensaje(contenedor, await parseApiError(respuesta, 'No se pudo procesar la solicitud.'), 'error');
+      return false;
+    }
+    return true;
+  }
+
+  olvidoForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const email = document.getElementById('olvido-email').value.trim();
+    if (!email || !email.includes('@')) {
+      mostrarMensaje(olvidoForm, 'Escribe un correo válido', 'error');
+      return;
+    }
+
+    conBoton(olvidoForm.querySelector('.submit-btn'), olvidoForm, async function () {
+      emailRecuperacion = email;
+      if (!await solicitarCodigoRecuperacion(olvidoForm)) return;
+      document.getElementById('restablecer-email-destino').textContent = email;
+      restablecerForm.reset();
+      mostrarPanel('panel-restablecer');
+    });
+  });
+
+  // Recuperación paso 2 (una sola pantalla): código + nueva contraseña
+  const restablecerForm = document.getElementById('restablecer-form');
+  restablecerForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const codigo = document.getElementById('restablecer-codigo').value.trim();
+    const password = document.getElementById('restablecer-password').value;
+    const confirmar = document.getElementById('restablecer-confirmar').value;
+
+    const error = !CODIGO_RE.test(codigo)
+      ? 'El código debe tener 6 dígitos'
+      : validarPasswords(password, confirmar);
+    if (error) {
+      mostrarMensaje(restablecerForm, error, 'error');
+      return;
+    }
+
+    conBoton(restablecerForm.querySelector('.submit-btn'), restablecerForm, async function () {
+      const respuesta = await postPublico('/password/restablecer', {
+        email: emailRecuperacion,
+        codigo: codigo,
+        password: password,
+        confirmarPassword: confirmar
+      });
+      if (!respuesta.ok) {
+        mostrarMensaje(restablecerForm, await parseApiError(respuesta, 'No se pudo cambiar la contraseña.'), 'error');
+        return;
+      }
+      restablecerForm.reset();
+      volverAlLogin(emailRecuperacion, 'Tu contraseña se actualizó. Ya puedes iniciar sesión.');
+    });
+  });
+
+  document.getElementById('restablecer-reenviar').addEventListener('click', function () {
+    const boton = this;
+    conBoton(boton, restablecerForm, async function () {
+      if (await solicitarCodigoRecuperacion(restablecerForm)) {
+        mostrarMensaje(restablecerForm,
+          'Si el correo está registrado, recibirás un código nuevo. El anterior ya no es válido.', 'ok');
+      }
+    });
   });
 }
 
@@ -648,6 +901,132 @@ if (reservationForm) {
 // ---------------------------------------------
 const reservasList = document.getElementById('reservas-list');
 if (reservasList) {
+  const editReservationModal = document.createElement('div');
+  editReservationModal.className = 'reservation-modal';
+  editReservationModal.setAttribute('aria-hidden', 'true');
+  editReservationModal.innerHTML =
+    '<section class="reservation-modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-reservation-title">' +
+    '<button class="modal-close edit-reservation-close" type="button" aria-label="Cerrar">&times;</button>' +
+    '<div class="reservation-modal-header"><span class="modal-icon">📅</span><div><h2 id="edit-reservation-title">Modificar reserva</h2><p>Actualiza la fecha y el horario.</p></div></div>' +
+    '<form id="edit-reservation-form">' +
+    '<div class="reservation-field"><label for="edit-reservation-date">Fecha</label><input id="edit-reservation-date" type="date" required></div>' +
+    '<div class="reservation-field"><label for="edit-reservation-time">Horario</label><select id="edit-reservation-time" required></select></div>' +
+    '<p class="reservation-feedback" id="edit-reservation-feedback" role="alert"></p>' +
+    '<button class="confirm-reservation-btn" type="submit">Guardar cambios</button>' +
+    '</form></section>';
+  document.body.appendChild(editReservationModal);
+
+  const editReservationForm = editReservationModal.querySelector('#edit-reservation-form');
+  const editReservationDate = editReservationModal.querySelector('#edit-reservation-date');
+  const editReservationTime = editReservationModal.querySelector('#edit-reservation-time');
+  const editReservationFeedback = editReservationModal.querySelector('#edit-reservation-feedback');
+  const editReservationSubmit = editReservationForm.querySelector('[type="submit"]');
+  let editingReservationId = null;
+
+  HOURS.forEach(function (hour) {
+    const option = document.createElement('option');
+    option.value = hour;
+    option.textContent = hour + ' — ' + String(Number(hour.slice(0, 2)) + 1).padStart(2, '0') + ':00';
+    editReservationTime.appendChild(option);
+  });
+
+  function closeEditReservation() {
+    editReservationModal.classList.remove('open');
+    editReservationModal.setAttribute('aria-hidden', 'true');
+    editingReservationId = null;
+  }
+
+  function openEditReservation(id) {
+    const reserva = getReservations().find(function (r) {
+      return String(r.id) === String(id);
+    });
+    if (!reserva || (reserva.status !== 'confirmada' && reserva.status !== 'pendiente')) return;
+
+    editingReservationId = String(reserva.id);
+    editReservationDate.min = localDateKey(new Date());
+    editReservationDate.value = reserva.dateKey || reservationDateKey(reserva);
+    editReservationTime.value = reservationHour(reserva);
+    if (editReservationTime.value !== reservationHour(reserva)) {
+      const horaInicio = reservationHour(reserva);
+      const option = document.createElement('option');
+      option.value = horaInicio;
+      option.textContent = reserva.time;
+      editReservationTime.appendChild(option);
+      editReservationTime.value = horaInicio;
+    }
+    editReservationFeedback.textContent = '';
+    editReservationModal.classList.add('open');
+    editReservationModal.setAttribute('aria-hidden', 'false');
+    editReservationDate.focus();
+  }
+
+  editReservationModal.querySelectorAll('.edit-reservation-close').forEach(function (button) {
+    button.addEventListener('click', closeEditReservation);
+  });
+  editReservationModal.addEventListener('click', function (event) {
+    if (event.target === editReservationModal) closeEditReservation();
+  });
+
+  editReservationForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    const reserva = getReservations().find(function (r) {
+      return String(r.id) === editingReservationId;
+    });
+    if (!reserva) {
+      editReservationFeedback.textContent = 'No se encontró la reserva que deseas modificar.';
+      return;
+    }
+
+    const horaInicio = editReservationTime.value;
+    const horaFin = String(Number(horaInicio.slice(0, 2)) + 1).padStart(2, '0') + ':00';
+    editReservationFeedback.textContent = '';
+    editReservationSubmit.disabled = true;
+
+    try {
+      const response = await fetch(API_URL + '/reservas/' + encodeURIComponent(reserva.id), {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-XSRF-TOKEN': await getCsrfTokenAsync()
+        },
+        body: JSON.stringify({
+          id: Number(reserva.id),
+          usuarioId: Number(reserva.usuarioId),
+          canchaId: Number(reserva.courtId),
+          fecha: editReservationDate.value,
+          horaInicio: horaInicio + ':00',
+          horaFin: horaFin + ':00',
+          estado: reserva.status
+        })
+      });
+
+      if (!response.ok) {
+        editReservationFeedback.textContent = await parseApiError(response, 'No se pudo modificar la reserva.');
+        return;
+      }
+
+      await response.json();
+      const reservasActualizadas = await cargarReservasDesdeAPI();
+      const reservaActualizada = reservasActualizadas.find(function (r) {
+        return String(r.id) === String(reserva.id);
+      });
+      if (!reservaActualizada) {
+        editReservationFeedback.textContent = 'La reserva se modificó, pero no se pudo recargar. Vuelve a cargar la página.';
+        return;
+      }
+
+      renderUserReservations(currentFilter);
+      closeEditReservation();
+      alert('Reserva modificada correctamente.');
+    } catch (error) {
+      console.error('Error al modificar la reserva:', error);
+      editReservationFeedback.textContent = 'No se pudo conectar con el servidor.';
+    } finally {
+      editReservationSubmit.disabled = false;
+    }
+  });
+
   function renderUserReservations(filter) {
     const currentUserId = localStorage.getItem('sportcourt_user_id');
 
@@ -657,6 +1036,7 @@ if (reservasList) {
     const filtered = filter === 'todas' ? all : all.filter(function (r) { return r.status === filter; });
     reservasList.innerHTML = filtered.length ? filtered.map(function (r) {
       const statusLabel = r.status === 'confirmada' ? 'Confirmada' : r.status === 'pendiente' ? 'Pendiente' : 'Cancelada';
+      const isActive = r.status === 'confirmada' || r.status === 'pendiente';
       const canCancel = r.status !== 'cancelada';
       return '<article class="reserva-card" data-status="' + r.status + '">' +
         '<div class="reserva-info">' +
@@ -665,6 +1045,7 @@ if (reservasList) {
         '<div class="reserva-meta"><span>📅 ' + escapeHtml(r.date) + '</span><span>🕒 ' + escapeHtml(r.time) + '</span></div>' +
         '<div class="reserva-actions">' +
         '<button class="ver-btn" data-court-id="' + escapeHtml(r.courtId) + '" type="button">Ver cancha</button>' +
+        (isActive ? '<button class="modify-btn" data-id="' + escapeHtml(r.id) + '" type="button">Modificar</button>' : '') +
         (canCancel ? '<button class="cancel-btn" data-id="' + r.id + '" type="button">Cancelar</button>' : '') +
         '<button class="comprobante-btn" data-id="' + r.id + '" type="button">Descargar comprobante</button>' +
         '</div></div><div class="reserva-price"><div class="amount">S/ ' + r.price + '</div><div class="duration">1h</div></div></article>';
@@ -682,6 +1063,11 @@ if (reservasList) {
     if (ver) {
       // Lleva al catálogo de canchas y resalta la cancha de esta reserva
       window.location.href = 'canchas.html?cancha=' + encodeURIComponent(ver.dataset.courtId || '');
+      return;
+    }
+    const modify = e.target.closest('.modify-btn');
+    if (modify) {
+      openEditReservation(modify.dataset.id);
       return;
     }
     const cancel = e.target.closest('.cancel-btn');
@@ -846,6 +1232,107 @@ if (document.getElementById('inscripciones-list')) {
 // ---------------------------------------------
 // Mis Inscripciones: muestra las inscripciones del usuario
 // ---------------------------------------------
+async function abrirModalCambioClase(inscripcion) {
+  const clases = await cargarClasesDesdeAPI();
+  const clasesDisponibles = clases.filter(function (clase) {
+    return Number(clase.id) !== Number(inscripcion.claseId) && Number(clase.slots) > 0;
+  });
+
+  if (clasesDisponibles.length === 0) {
+    alert('No hay otras clases disponibles para cambiar esta inscripción.');
+    return;
+  }
+
+  const modal = document.createElement('div');
+  modal.className = 'reservation-modal open';
+  modal.setAttribute('aria-hidden', 'false');
+  modal.innerHTML =
+    '<section class="reservation-modal-card" role="dialog" aria-modal="true" aria-labelledby="change-enrollment-title">' +
+    '<button class="modal-close" type="button" aria-label="Cerrar">&times;</button>' +
+    '<div class="reservation-modal-header"><span class="modal-icon">📚</span><div><h2 id="change-enrollment-title">Modificar inscripción</h2><p>Selecciona otra clase.</p></div></div>' +
+    '<form class="change-enrollment-form">' +
+    '<div class="reservation-field"><label for="change-enrollment-class">Clase</label><select id="change-enrollment-class" required class="w-full rounded-lg border border-gray-300 p-3"></select></div>' +
+    '<div class="mb-4 rounded-lg bg-gray-50 p-3 text-sm text-gray-600" aria-live="polite"></div>' +
+    '<p class="reservation-feedback" role="alert"></p>' +
+    '<p class="mb-3 text-sm text-gray-500">El sistema verificará los cupos disponibles al guardar.</p>' +
+    '<button class="confirm-reservation-btn" type="submit">Guardar cambios</button>' +
+    '</form></section>';
+
+  const select = modal.querySelector('#change-enrollment-class');
+  const details = modal.querySelector('[aria-live="polite"]');
+  const feedback = modal.querySelector('.reservation-feedback');
+  const form = modal.querySelector('.change-enrollment-form');
+  const submit = form.querySelector('[type="submit"]');
+  let closing = false;
+
+  function closeModal() {
+    if (closing) return;
+    closing = true;
+    modal.remove();
+  }
+
+  function mostrarDetallesClase() {
+    const clase = clasesDisponibles.find(function (item) {
+      return String(item.id) === select.value;
+    });
+    details.textContent = clase
+      ? [clase.name, clase.level, 'Horario: ' + clase.schedule, 'Profesor: ' + clase.professor, 'Cupos: ' + clase.slots]
+        .filter(Boolean).join(' · ')
+      : '';
+  }
+
+  clasesDisponibles.forEach(function (clase) {
+    const option = document.createElement('option');
+    option.value = String(clase.id);
+    option.textContent = [clase.name, clase.schedule, 'Prof. ' + clase.professor]
+      .filter(Boolean).join(' · ');
+    select.appendChild(option);
+  });
+
+  select.addEventListener('change', mostrarDetallesClase);
+  mostrarDetallesClase();
+  modal.querySelector('.modal-close').addEventListener('click', closeModal);
+  modal.addEventListener('click', function (event) {
+    if (event.target === modal) closeModal();
+  });
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    feedback.textContent = '';
+    submit.disabled = true;
+
+    try {
+      const response = await fetch(API_URL + '/inscripciones/' + encodeURIComponent(inscripcion.id), {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-XSRF-TOKEN': await getCsrfTokenAsync()
+        },
+        body: JSON.stringify({ claseId: Number(select.value) })
+      });
+
+      if (!response.ok) {
+        feedback.textContent = await parseApiError(response, 'No se pudo modificar la inscripción.');
+        return;
+      }
+
+      await response.json();
+      closeModal();
+      await cargarMisInscripciones();
+      alert('Inscripción modificada correctamente.');
+    } catch (error) {
+      console.error('Error al modificar la inscripción:', error);
+      feedback.textContent = 'No se pudo conectar con el servidor.';
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.body.appendChild(modal);
+  select.focus();
+}
+
 async function cargarMisInscripciones() {
   const lista = document.getElementById('inscripciones-list');
 
@@ -854,8 +1341,9 @@ async function cargarMisInscripciones() {
   }
 
   const currentUserId = Number(localStorage.getItem('sportcourt_user_id'));
+  const esAdmin = getRole() === 'admin';
 
-  if (!currentUserId) {
+  if (!currentUserId && !esAdmin) {
     lista.innerHTML = '<p class="text-gray-500">No hay un usuario identificado.</p>';
     return;
   }
@@ -873,12 +1361,7 @@ async function cargarMisInscripciones() {
 
     const misInscripciones = inscripciones
       .filter(function (i) {
-        return Number(i.usuarioId) === currentUserId;
-      })
-      .filter(function (i, index, self) {
-        return index === self.findIndex(function (j) {
-          return Number(j.claseId) === Number(i.claseId);
-        });
+        return esAdmin || Number(i.usuarioId) === currentUserId;
       });
 
     if (misInscripciones.length === 0) {
@@ -887,16 +1370,37 @@ async function cargarMisInscripciones() {
     }
 
     lista.innerHTML = misInscripciones.map(function (i) {
+      if (i.estado === 'cancelada') {
+        return '<div class="mb-3 p-4 bg-white border rounded-lg">' +
+          '<p class="text-sm text-gray-500">Cancelada</p>' +
+          '</div>';
+      }
+
+      const acciones = i.estado === 'inscrita'
+        ? '<button type="button" class="modificar-inscripcion-btn mt-2 mr-2 text-blue-600 hover:text-blue-800" data-id="' + escapeHtml(i.id) + '">Modificar</button>' +
+          '<button type="button" class="cancelar-inscripcion-btn mt-2 mr-2 text-red-600 hover:text-red-800" data-id="' + escapeHtml(i.id) + '">' +
+          'Cancelar inscripción' +
+          '</button>' +
+          '<button type="button" class="eliminar-inscripcion-btn mt-2 text-red-800 hover:text-red-900" data-id="' + escapeHtml(i.id) + '">Eliminar inscripción</button>'
+        : '';
+
       return '<div class="mb-3 p-4 bg-white border rounded-lg">' +
-        '<p class="font-semibold">Clase #' + i.claseId + '</p>' +
-        '<p class="text-sm text-gray-500">Fecha de inscripción: ' + i.fecha + '</p>' +
+        '<p class="font-semibold">Clase #' + escapeHtml(i.claseId) +
+        (i.claseNombre ? ' — ' + escapeHtml(i.claseNombre) : '') + '</p>' +
+        '<p class="text-sm text-gray-500">Fecha de inscripción: ' + escapeHtml(i.fecha) + '</p>' +
         '<p class="text-sm text-green-600">Inscrita</p>' +
-        '<button type="button" class="cancelar-inscripcion-btn mt-2 text-red-600 hover:text-red-800" data-id="' + i.id + '">' +
-        'Cancelar inscripción' +
-        '</button>' +
+        acciones +
         '</div>';
     }).join('');
 
+    lista.querySelectorAll('.modificar-inscripcion-btn').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        const inscripcion = misInscripciones.find(function (item) {
+          return String(item.id) === boton.dataset.id;
+        });
+        if (inscripcion) abrirModalCambioClase(inscripcion);
+      });
+    });
 
     lista.querySelectorAll('.cancelar-inscripcion-btn').forEach(function (boton) {
       boton.addEventListener('click', function () {
@@ -904,10 +1408,42 @@ async function cargarMisInscripciones() {
       });
     });
 
+    lista.querySelectorAll('.eliminar-inscripcion-btn').forEach(function (boton) {
+      boton.addEventListener('click', function () {
+        eliminarInscripcion(Number(this.dataset.id));
+      });
+    });
 
   } catch (error) {
     console.error('Error al cargar mis inscripciones:', error);
     lista.innerHTML = '<p class="text-red-500">No se pudieron cargar las inscripciones.</p>';
+  }
+}
+
+async function eliminarInscripcion(id) {
+  if (!confirm('¿Estás seguro de que deseas eliminar definitivamente esta inscripción? Esta acción no se puede deshacer.')) {
+    return;
+  }
+
+  try {
+    const respuesta = await fetch(API_URL + '/inscripciones/' + id, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: {
+        'X-XSRF-TOKEN': await getCsrfTokenAsync()
+      }
+    });
+
+    if (!respuesta.ok) {
+      alert(await parseApiError(respuesta, 'No se pudo eliminar la inscripción.'));
+      return;
+    }
+
+    await cargarMisInscripciones();
+    alert('Inscripción eliminada correctamente.');
+  } catch (error) {
+    console.error('Error al eliminar inscripción:', error);
+    alert('No se pudo eliminar la inscripción.');
   }
 }
 
@@ -919,7 +1455,10 @@ async function cancelarInscripcion(id) {
   try {
     const respuesta = await fetch(API_URL + '/inscripciones/' + id + '/cancelar', {
       method: 'PUT',
-      credentials: 'include'
+      credentials: 'include',
+      headers: {
+        'X-XSRF-TOKEN': await getCsrfTokenAsync()
+      }
     });
 
     if (!respuesta.ok) {

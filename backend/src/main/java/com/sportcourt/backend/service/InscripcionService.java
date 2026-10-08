@@ -113,6 +113,64 @@ public class InscripcionService {
     }
 
     /**
+     * Lista las inscripciones con el nombre actual de su clase asociada.
+     */
+    public List<InscripcionDTO> listarInscripcionesConNombreClase() {
+        return listarInscripciones().stream()
+                .map(inscripcion -> {
+                    InscripcionDTO dto = new InscripcionDTO(
+                            inscripcion.getId(),
+                            inscripcion.getUsuarioId(),
+                            inscripcion.getClaseId(),
+                            inscripcion.getFecha(),
+                            inscripcion.getEstado());
+                    dto.setClaseNombre(claseService.obtenerClase(inscripcion.getClaseId()).getName());
+                    return dto;
+                })
+                .toList();
+    }
+
+    /**
+     * Cambia una inscripción activa a otra clase conservando usuario, fecha y estado.
+     */
+    public Inscripcion cambiarClaseInscripcion(Integer id, Integer nuevaClaseId) {
+        Inscripcion inscripcion = obtenerInscripcion(id);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        boolean esAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        Integer usuarioAutenticadoId = obtenerUsuarioAutenticadoId();
+
+        if (!esAdmin && !inscripcion.getUsuarioId().equals(usuarioAutenticadoId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "No tienes permiso para modificar esta inscripción");
+        }
+
+        if ("cancelada".equalsIgnoreCase(inscripcion.getEstado())) {
+            throw new BusinessException("No se puede modificar una inscripción cancelada");
+        }
+
+        if (inscripcion.getClaseId().equals(nuevaClaseId)) {
+            throw new BusinessException("La nueva clase debe ser diferente a la clase actual");
+        }
+
+        Integer claseAnteriorId = inscripcion.getClaseId();
+        if (claseAnteriorId < nuevaClaseId) {
+            claseService.bloquearClase(claseAnteriorId);
+            claseService.bloquearClase(nuevaClaseId);
+        } else {
+            claseService.bloquearClase(nuevaClaseId);
+            claseService.bloquearClase(claseAnteriorId);
+        }
+
+        validarNoDuplicada(inscripcion.getUsuarioId(), nuevaClaseId);
+        validarCuposDisponibles(nuevaClaseId);
+
+        inscripcion.setClaseId(nuevaClaseId);
+        return inscripcionRepository.save(inscripcion);
+    }
+
+    /**
      * Obtener inscripciones de un usuario
      */
     public List<Inscripcion> obtenerInscripcionesDeUsuario(Integer usuarioId) {
@@ -173,14 +231,16 @@ public class InscripcionService {
      * - Estado NO cancelada
      */
     private void validarNoDuplicada(InscripcionDTO inscripcionDTO) {
-        boolean yaInscrito = inscripcionRepository.existeInscripcionActiva(
-                inscripcionDTO.getUsuarioId(),
-                inscripcionDTO.getClaseId());
+        validarNoDuplicada(inscripcionDTO.getUsuarioId(), inscripcionDTO.getClaseId());
+    }
+
+    private void validarNoDuplicada(Integer usuarioId, Integer claseId) {
+        boolean yaInscrito = inscripcionRepository.existeInscripcionActiva(usuarioId, claseId);
 
         if (yaInscrito) {
             throw new BusinessException(
                     "El usuario ya está inscrito en esta clase. " +
-                            "Clase ID: " + inscripcionDTO.getClaseId());
+                            "Clase ID: " + claseId);
         }
     }
 

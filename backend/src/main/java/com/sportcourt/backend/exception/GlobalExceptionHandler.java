@@ -85,6 +85,64 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Maneja CodigoInvalidoException (código de verificación incorrecto,
+     * expirado o ya usado). Es un error de entrada del cliente: 400.
+     */
+    @ExceptionHandler(CodigoInvalidoException.class)
+    public ResponseEntity<ErrorResponse> handleCodigoInvalidoException(
+            CodigoInvalidoException ex,
+            WebRequest request) {
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                LocalDateTime.now().format(formatter),
+                HttpStatus.BAD_REQUEST.value(),
+                "Bad Request",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * Maneja TooManyRequestsException (límite de envío de códigos).
+     */
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequestsException(
+            TooManyRequestsException ex,
+            WebRequest request) {
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                LocalDateTime.now().format(formatter),
+                HttpStatus.TOO_MANY_REQUESTS.value(),
+                "Too Many Requests",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    /**
+     * Maneja ServicioCorreoException (SMTP no configurado o caído).
+     */
+    @ExceptionHandler(ServicioCorreoException.class)
+    public ResponseEntity<ErrorResponse> handleServicioCorreoException(
+            ServicioCorreoException ex,
+            WebRequest request) {
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                LocalDateTime.now().format(formatter),
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "Service Unavailable",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", "")
+        );
+
+        return new ResponseEntity<>(errorResponse, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    /**
      * Maneja AccessDeniedException (chequeos de propietario/rol lanzados
      * manualmente en los servicios, p. ej. reserva o inscripción de otro
      * usuario). Sin este handler cae al genérico y responde 500 en vez de 403.

@@ -16,6 +16,8 @@ public class InscripcionDTO {
     @Positive(message = "El ID de la clase debe ser un número positivo")
     private Integer claseId;
 
+    private String claseNombre;
+
     @NotNull(message = "La fecha es requerida")
     @FutureOrPresent(message = "La fecha no puede ser en el pasado")
     private LocalDate fecha;
@@ -58,6 +60,14 @@ public class InscripcionDTO {
 
     public void setClaseId(Integer claseId) {
         this.claseId = claseId;
+    }
+
+    public String getClaseNombre() {
+        return claseNombre;
+    }
+
+    public void setClaseNombre(String claseNombre) {
+        this.claseNombre = claseNombre;
     }
 
     public LocalDate getFecha() {

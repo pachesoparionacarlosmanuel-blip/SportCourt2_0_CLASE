@@ -39,29 +39,113 @@
           <span class="brand-mark">SC</span>
           <span>SportCourt <span class="accent">Perú</span></span>
         </div>
-        <h2>Bienvenido</h2>
-        <p class="subtitle">Inicia sesión para gestionar tus reservas</p>
-        <form id="login-form">
-          <div class="field">
-            <label for="email">Correo electrónico</label>
-            <input type="email" id="email" placeholder="carlos@email.com" required>
-          </div>
-          <div class="field">
-            <div class="field-row">
-              <label for="password">Contraseña</label>
-              <a href="#" class="forgot">¿Olvidaste tu contraseña?</a>
+        <!-- Iniciar sesión -->
+        <div id="panel-login" data-auth-panel>
+          <h2>Bienvenido</h2>
+          <p class="subtitle">Inicia sesión para gestionar tus reservas</p>
+          <form id="login-form">
+            <div class="field">
+              <label for="email">Correo electrónico</label>
+              <input type="email" id="email" placeholder="carlos@email.com" required>
             </div>
-            <input type="password" id="password" placeholder="••••••••" required>
+            <div class="field">
+              <div class="field-row">
+                <label for="password">Contraseña</label>
+                <a href="#" class="forgot" id="forgot-link">¿Olvidaste tu contraseña?</a>
+              </div>
+              <input type="password" id="password" placeholder="••••••••" required>
+            </div>
+            <p class="auth-msg" role="status" hidden></p>
+            <button type="submit" class="submit-btn">Iniciar sesión</button>
+          </form>
+          <div class="divider">o continúa con</div>
+          <div class="social-row">
+            <button class="social-btn google" type="button"><span class="g-icon">G</span> Google</button>
+            <button class="social-btn facebook" type="button">f Facebook</button>
           </div>
-          <button type="submit" class="submit-btn">Iniciar sesión</button>
-        </form>
-        <div class="divider">o continúa con</div>
-        <div class="social-row">
-          <button class="social-btn google" type="button"><span class="g-icon">G</span> Google</button>
-          <button class="social-btn facebook" type="button">f Facebook</button>
+          <p class="signup-line">¿No tienes cuenta? <a href="#" id="signup-link">Regístrate gratis</a></p>
+          <p class="guest-line"><a href="#" id="guest-link">Continuar como invitado →</a></p>
         </div>
-        <p class="signup-line">¿No tienes cuenta? <a href="#">Regístrate gratis</a></p>
-        <p class="guest-line"><a href="#" id="guest-link">Continuar como invitado →</a></p>
+
+        <!-- Registro: paso 1 (datos de la cuenta) -->
+        <div id="panel-registro" data-auth-panel hidden>
+          <h2>Crea tu cuenta</h2>
+          <p class="subtitle">Te enviaremos un código para verificar tu correo</p>
+          <form id="registro-form" novalidate>
+            <div class="field">
+              <label for="registro-nombre">Nombre completo</label>
+              <input type="text" id="registro-nombre" maxlength="100" autocomplete="name" placeholder="Carlos Pacheco" required>
+            </div>
+            <div class="field">
+              <label for="registro-email">Correo electrónico</label>
+              <input type="email" id="registro-email" maxlength="150" autocomplete="email" placeholder="tucorreo@ejemplo.com" required>
+            </div>
+            <div class="field">
+              <label for="registro-password">Contraseña</label>
+              <input type="password" id="registro-password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required>
+            </div>
+            <div class="field">
+              <label for="registro-confirmar">Confirmar contraseña</label>
+              <input type="password" id="registro-confirmar" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Repite la contraseña" required>
+            </div>
+            <p class="auth-msg" role="alert" hidden></p>
+            <button type="submit" class="submit-btn">Enviar código</button>
+          </form>
+          <p class="signup-line auth-back">¿Ya tienes cuenta? <a href="#" data-auth-go="panel-login">Inicia sesión</a></p>
+        </div>
+
+        <!-- Registro: paso 2 (código recibido) -->
+        <div id="panel-verificar" data-auth-panel hidden>
+          <h2>Verifica tu correo</h2>
+          <p class="subtitle">Introduce el código de 6 dígitos que enviamos a <strong id="verificar-email-destino"></strong></p>
+          <form id="verificar-form" novalidate>
+            <div class="field">
+              <label for="verificar-codigo">Código de verificación</label>
+              <input type="text" id="verificar-codigo" class="code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+            <p class="auth-msg" role="alert" hidden></p>
+            <button type="submit" class="submit-btn">Verificar y crear cuenta</button>
+          </form>
+          <p class="signup-line auth-back"><button type="button" class="link-btn" id="verificar-reenviar">Reenviar código</button> · <a href="#" data-auth-go="panel-registro">Cambiar datos</a></p>
+        </div>
+
+        <!-- Recuperación: paso 1 (correo) -->
+        <div id="panel-olvido" data-auth-panel hidden>
+          <h2>Recupera tu contraseña</h2>
+          <p class="subtitle">Escribe el correo de tu cuenta y te enviaremos un código</p>
+          <form id="olvido-form" novalidate>
+            <div class="field">
+              <label for="olvido-email">Correo electrónico</label>
+              <input type="email" id="olvido-email" maxlength="150" autocomplete="email" placeholder="tucorreo@ejemplo.com" required>
+            </div>
+            <p class="auth-msg" role="alert" hidden></p>
+            <button type="submit" class="submit-btn">Enviar código</button>
+          </form>
+          <p class="signup-line auth-back"><a href="#" data-auth-go="panel-login">← Volver a iniciar sesión</a></p>
+        </div>
+
+        <!-- Recuperación: paso 2 (código + nueva contraseña, una sola pantalla) -->
+        <div id="panel-restablecer" data-auth-panel hidden>
+          <h2>Nueva contraseña</h2>
+          <p class="subtitle">Si el correo <strong id="restablecer-email-destino"></strong> está registrado, recibirás un código de recuperación.</p>
+          <form id="restablecer-form" novalidate>
+            <div class="field">
+              <label for="restablecer-codigo">Código de recuperación</label>
+              <input type="text" id="restablecer-codigo" class="code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+            </div>
+            <div class="field">
+              <label for="restablecer-password">Nueva contraseña</label>
+              <input type="password" id="restablecer-password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required>
+            </div>
+            <div class="field">
+              <label for="restablecer-confirmar">Confirmar contraseña</label>
+              <input type="password" id="restablecer-confirmar" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Repite la contraseña" required>
+            </div>
+            <p class="auth-msg" role="alert" hidden></p>
+            <button type="submit" class="submit-btn">Cambiar contraseña</button>
+          </form>
+          <p class="signup-line auth-back"><button type="button" class="link-btn" id="restablecer-reenviar">Reenviar código</button> · <a href="#" data-auth-go="panel-login">Volver</a></p>
+        </div>
       </div>
     </section>
   </div>

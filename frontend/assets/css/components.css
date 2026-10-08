@@ -437,6 +437,8 @@ input[type="email"]:focus, input[type="password"]:focus, input[type="text"]:focu
 }
 .reserva-actions button:hover{border-color:var(--green-600);}
 .reserva-actions button.cancel-btn:hover{border-color:#d33a3a;color:#d33a3a;}
+#inscripciones-list .modificar-inscripcion-btn,
+#inscripciones-list .cancelar-inscripcion-btn{margin-right:10px;}
 .reserva-price{text-align:right;flex:none;}
 .reserva-price .amount{font-size:1.2rem;font-weight:700;color:var(--green-600);}
 .reserva-price .duration{font-size:0.8rem;color:var(--muted);margin-top:2px;}
@@ -698,3 +700,14 @@ input[type="email"]:focus, input[type="password"]:focus, input[type="text"]:focu
 .confirm-reservation-btn { width:100%; border:0; border-radius:10px; padding:13px; background:#16a34a; color:#fff; font-weight:800; cursor:pointer; font-size:1rem; }
 .confirm-reservation-btn:disabled { opacity:.5; cursor:not-allowed; }
 @media (max-width: 520px) { .time-slots { grid-template-columns:repeat(2,1fr); } .reservation-modal-card { padding:22px 18px; } .reserve-btn { width:100%; margin-top:10px; } }
+
+/* Registro / recuperación de contraseña (login.html) */
+.auth-msg{margin:0 0 14px;padding:10px 12px;border-radius:10px;font-size:0.87rem;line-height:1.4;}
+.auth-msg.error{background:#fdecec;color:#a61b1b;border:1px solid #f5c2c2;}
+.auth-msg.ok{background:#e8f6ee;color:var(--green-700);border:1px solid #bfe5cc;}
+.auth-back{margin-top:22px;}
+.link-btn{background:none;border:none;padding:0;font:inherit;color:var(--green-600);font-weight:600;cursor:pointer;}
+.link-btn:hover{text-decoration:underline;}
+.link-btn:disabled{color:var(--muted);cursor:default;text-decoration:none;}
+.code-input{letter-spacing:0.5em;font-size:1.2rem;text-align:center;}
+.submit-btn:disabled{opacity:.6;cursor:default;transform:none;}

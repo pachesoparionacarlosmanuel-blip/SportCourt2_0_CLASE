@@ -2,7 +2,9 @@ package com.sportcourt.backend.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sportcourt.backend.model.Clase;
+import com.sportcourt.backend.model.Inscripcion;
 import com.sportcourt.backend.repository.ClaseRepository;
+import com.sportcourt.backend.repository.InscripcionRepository;
 import com.sportcourt.backend.service.InscripcionService;
 
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +44,9 @@ class InscripcionControllerTest extends AbstractControllerTest {
     @Autowired
     private ClaseRepository claseRepository;
 
+    @Autowired
+    private InscripcionRepository inscripcionRepository;
+
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_DATE;
 
     private Clase crearClase(int cupos) {
@@ -62,6 +67,16 @@ class InscripcionControllerTest extends AbstractControllerTest {
         dto.put("fecha", LocalDate.now().plusDays(2).format(DATE_FMT));
         dto.put("estado", "activa");
         return dto;
+    }
+
+    private Map<String, Object> cambioClaseDto(Integer claseId) {
+        return Map.of("claseId", claseId);
+    }
+
+    private int crearInscripcion(Session session, Integer claseId) throws Exception {
+        HttpResponse<String> response = mutate(session, "POST", "/api/inscripciones", inscripcionDto(claseId));
+        assertEquals(201, response.statusCode(), response.body());
+        return json(response).get("id").asInt();
     }
 
     @Test
@@ -174,6 +189,25 @@ class InscripcionControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/inscripciones incluye el nombre real de la clase")
+    void listarInscripcionesIncluyeNombreDeClase() throws Exception {
+        String email = uniqueEmail("inscripcion-listado-clase");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+
+        Clase clase = crearClase(5);
+        crearInscripcion(session, clase.getId());
+
+        HttpResponse<String> response = get(session, "/api/inscripciones");
+
+        assertEquals(200, response.statusCode(), response.body());
+        JsonNode body = json(response);
+        assertEquals(1, body.size());
+        assertEquals(clase.getId(), body.get(0).get("claseId").asInt());
+        assertEquals(clase.getName(), body.get(0).get("claseNombre").asText());
+    }
+
+    @Test
     @DisplayName("GET /api/inscripciones/{id} inexistente devuelve 404")
     void obtenerInscripcionInexistenteDevuelve404() throws Exception {
         String email = uniqueEmail("inscripcion-404");
@@ -224,6 +258,172 @@ class InscripcionControllerTest extends AbstractControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /api/inscripciones/{id} cambia de clase, conserva datos y transfiere el cupo")
+    void cambiarClaseComoDueñoConservaDatosYTransfiereCupo() throws Exception {
+        String email = uniqueEmail("inscripcion-cambiar-clase-owner");
+        var usuario = crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase claseAnterior = crearClase(1);
+        Clase nuevaClase = crearClase(1);
+        int id = crearInscripcion(session, claseAnterior.getId());
+        JsonNode original = json(get(session, "/api/inscripciones/" + id));
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(200, response.statusCode(), response.body());
+        JsonNode body = json(response);
+        assertEquals(nuevaClase.getId(), body.get("claseId").asInt());
+        assertEquals(usuario.getId(), body.get("usuarioId").asInt());
+        assertEquals(original.get("fecha").asText(), body.get("fecha").asText());
+        assertEquals("inscrita", body.get("estado").asText());
+        assertEquals(0L, inscripcionRepository.contarInscripcionesActivas(claseAnterior.getId()));
+        assertEquals(1L, inscripcionRepository.contarInscripcionesActivas(nuevaClase.getId()));
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} inexistente devuelve 404")
+    void cambiarClaseInscripcionInexistenteDevuelve404() throws Exception {
+        String email = uniqueEmail("inscripcion-cambiar-inexistente");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase clase = crearClase(5);
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/999999", cambioClaseDto(clase.getId()));
+
+        assertEquals(404, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} con clase inexistente devuelve 404")
+    void cambiarClaseAClaseInexistenteDevuelve404() throws Exception {
+        String email = uniqueEmail("inscripcion-nueva-clase-404");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        int id = crearInscripcion(session, claseAnterior.getId());
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(999999));
+
+        assertEquals(404, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} de otro usuario devuelve 403")
+    void cambiarClaseInscripcionDeOtroUsuarioDevuelve403() throws Exception {
+        String emailDueño = uniqueEmail("inscripcion-cambio-owner");
+        crearUsuario(emailDueño, "UserPass123", "usuario");
+        Session sesionDueño = login(emailDueño, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        int id = crearInscripcion(sesionDueño, claseAnterior.getId());
+
+        String emailOtro = uniqueEmail("inscripcion-cambio-otro");
+        crearUsuario(emailOtro, "UserPass123", "usuario");
+        Session sesionOtro = login(emailOtro, "UserPass123");
+        Clase nuevaClase = crearClase(5);
+
+        HttpResponse<String> response = mutate(
+                sesionOtro, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(403, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} como ADMIN puede cambiar la clase de otro usuario")
+    void adminPuedeCambiarClaseInscripcionDeOtroUsuario() throws Exception {
+        String emailDueño = uniqueEmail("inscripcion-cambio-admin-owner");
+        crearUsuario(emailDueño, "UserPass123", "usuario");
+        Session sesionDueño = login(emailDueño, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        int id = crearInscripcion(sesionDueño, claseAnterior.getId());
+
+        String emailAdmin = uniqueEmail("inscripcion-cambio-admin");
+        crearUsuario(emailAdmin, "AdminPass123", "admin");
+        Session sesionAdmin = login(emailAdmin, "AdminPass123");
+        Clase nuevaClase = crearClase(5);
+
+        HttpResponse<String> response = mutate(
+                sesionAdmin, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals(nuevaClase.getId(), json(response).get("claseId").asInt());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} no modifica inscripciones canceladas")
+    void cambiarClaseInscripcionCanceladaDevuelve409() throws Exception {
+        String email = uniqueEmail("inscripcion-cambio-cancelada");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        int id = crearInscripcion(session, claseAnterior.getId());
+        assertEquals(200, mutate(session, "PUT", "/api/inscripciones/" + id + "/cancelar", null).statusCode());
+        Clase nuevaClase = crearClase(5);
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(409, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} rechaza cambiar a la misma clase")
+    void cambiarClaseInscripcionAMismaClaseDevuelve409() throws Exception {
+        String email = uniqueEmail("inscripcion-cambio-misma-clase");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase clase = crearClase(5);
+        int id = crearInscripcion(session, clase.getId());
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(clase.getId()));
+
+        assertEquals(409, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} rechaza una clase con otra inscripción activa del usuario")
+    void cambiarClaseConInscripcionActivaDuplicadaDevuelve409() throws Exception {
+        String email = uniqueEmail("inscripcion-cambio-duplicada");
+        var usuario = crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        Clase nuevaClase = crearClase(5);
+        int id = crearInscripcion(session, claseAnterior.getId());
+        Inscripcion otraInscripcion = new Inscripcion();
+        otraInscripcion.setUsuarioId(usuario.getId());
+        otraInscripcion.setClaseId(nuevaClase.getId());
+        otraInscripcion.setFecha(LocalDate.now().plusDays(3));
+        otraInscripcion.setEstado(InscripcionService.ESTADO_INICIAL);
+        inscripcionRepository.save(otraInscripcion);
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(409, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("PUT /api/inscripciones/{id} rechaza una clase sin cupos")
+    void cambiarClaseAClaseSinCuposDevuelve409() throws Exception {
+        String email = uniqueEmail("inscripcion-cambio-sin-cupos");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+        Clase claseAnterior = crearClase(5);
+        Clase nuevaClase = crearClase(0);
+        int id = crearInscripcion(session, claseAnterior.getId());
+
+        HttpResponse<String> response = mutate(
+                session, "PUT", "/api/inscripciones/" + id, cambioClaseDto(nuevaClase.getId()));
+
+        assertEquals(409, response.statusCode());
+        assertEquals(1L, inscripcionRepository.contarInscripcionesActivas(claseAnterior.getId()));
+        assertEquals(0L, inscripcionRepository.contarInscripcionesActivas(nuevaClase.getId()));
+    }
+
+    @Test
     @DisplayName("DELETE /api/inscripciones/{id} de otro usuario (no ADMIN) devuelve 403 (autorización por propietario)")
     void eliminarInscripcionDeOtroUsuarioDevuelve403() throws Exception {
         String emailDueño = uniqueEmail("inscripcion-delete-owner");
@@ -257,6 +457,36 @@ class InscripcionControllerTest extends AbstractControllerTest {
         HttpResponse<String> response = mutate(session, "DELETE", "/api/inscripciones/" + id, null);
 
         assertEquals(204, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/inscripciones/{id} como ADMIN elimina la inscripción de otro usuario (204)")
+    void eliminarInscripcionComoAdmin() throws Exception {
+        String emailDueño = uniqueEmail("inscripcion-delete-admin-owner");
+        crearUsuario(emailDueño, "UserPass123", "usuario");
+        Session sesionDueño = login(emailDueño, "UserPass123");
+        Clase clase = crearClase(5);
+        int id = crearInscripcion(sesionDueño, clase.getId());
+
+        String emailAdmin = uniqueEmail("inscripcion-delete-admin");
+        crearUsuario(emailAdmin, "AdminPass123", "admin");
+        Session sesionAdmin = login(emailAdmin, "AdminPass123");
+
+        HttpResponse<String> response = mutate(sesionAdmin, "DELETE", "/api/inscripciones/" + id, null);
+
+        assertEquals(204, response.statusCode());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/inscripciones/{id} inexistente devuelve 404")
+    void eliminarInscripcionInexistenteDevuelve404() throws Exception {
+        String email = uniqueEmail("inscripcion-delete-404");
+        crearUsuario(email, "UserPass123", "usuario");
+        Session session = login(email, "UserPass123");
+
+        HttpResponse<String> response = mutate(session, "DELETE", "/api/inscripciones/999999", null);
+
+        assertEquals(404, response.statusCode());
     }
 
     @Test

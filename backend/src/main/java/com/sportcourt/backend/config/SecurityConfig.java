@@ -88,6 +88,14 @@ public class SecurityConfig {
                                                 // Login público.
                                                 .requestMatchers("/api/login", "/api/csrf").permitAll()
 
+                                                // Registro público y recuperación de contraseña
+                                                // (siguen exigiendo token CSRF, como el login).
+                                                .requestMatchers(
+                                                                HttpMethod.POST,
+                                                                "/api/registro/**",
+                                                                "/api/password/**")
+                                                .permitAll()
+
                                                 // Documentación OpenAPI / Swagger UI.
                                                 .requestMatchers(
                                                                 "/v3/api-docs/**",

@@ -24,9 +24,18 @@ public class UsuarioService {
     public static final String ROL_USUARIO = "usuario";
     public static final String ROL_ADMIN = "admin";
 
-    // Usuario: cualquier correo @gmail.com o @hotmail.com
+    // Usuario: cualquier correo con formato válido (Gmail, Outlook, Yahoo,
+    // institucional, empresarial...). Sin lista cerrada de dominios: que el
+    // correo exista se comprueba con el código enviado al registrarse.
+    // Parte local sin puntos al inicio/fin ni seguidos; dominio con al menos
+    // un punto y terminación de 2+ letras; 150 caracteres como máximo
+    // (tamaño de la columna usuarios.email).
     private static final Pattern EMAIL_USUARIO = Pattern.compile(
-            "^[A-Za-z0-9._%+-]+@(gmail|hotmail)\\.com$", Pattern.CASE_INSENSITIVE);
+            "^(?=.{3,150}$)[A-Za-z0-9_%+-]+(\\.[A-Za-z0-9_%+-]+)*"
+                    + "@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,}$");
+
+    // Dominio reservado para las cuentas de administrador.
+    private static final String DOMINIO_ADMIN = "sportcourt.com.pe";
 
     // Admin: PrimerNombrePrimerApellido_Administrador@sportcourt.com.pe
     // (dos palabras capitalizadas pegadas, sin separadores)
@@ -52,8 +61,11 @@ public class UsuarioService {
 
         if (ROL_USUARIO.equals(rol)) {
             if (!EMAIL_USUARIO.matcher(emailLimpio).matches()) {
+                throw new BusinessException("El correo no tiene un formato válido");
+            }
+            if (esDominioAdmin(emailLimpio)) {
                 throw new BusinessException(
-                        "El correo de un usuario debe terminar en @gmail.com o @hotmail.com");
+                        "El dominio @" + DOMINIO_ADMIN + " está reservado para administradores");
             }
         } else if (ROL_ADMIN.equals(rol)) {
             if (!EMAIL_ADMIN.matcher(emailLimpio).matches()) {
@@ -65,6 +77,16 @@ public class UsuarioService {
         } else {
             throw new BusinessException("Rol no válido. Valores permitidos: usuario, admin");
         }
+    }
+
+    /**
+     * Indica si el correo pertenece al dominio de administradores
+     * (sportcourt.com.pe o un subdominio suyo).
+     */
+    public static boolean esDominioAdmin(String email) {
+        String dominio = email == null ? "" : email.trim().toLowerCase();
+        dominio = dominio.substring(dominio.lastIndexOf('@') + 1);
+        return dominio.equals(DOMINIO_ADMIN) || dominio.endsWith("." + DOMINIO_ADMIN);
     }
 
     /**

@@ -134,27 +134,65 @@ public class UsuarioServiceTest {
             "Milagros06alejo@gmail.com",
             "carlospacheco200319@gmail.com",
             "victor.xc@hotmail.com",
-            "carlos_250198@hotmail.com"
+            "carlos_250198@hotmail.com",
+            "persona@outlook.com",
+            "persona@yahoo.com",
+            "persona@icloud.com",
+            "persona@proton.me",
+            "persona@universidad.edu.pe",
+            "persona@empresa.com",
+            "persona@empresa.pe",
+            "carlos@gmail.com.pe",
+            "carlos@hotmail.es",
+            "nombre.apellido+reservas@mi-empresa.com"
     })
-    @DisplayName("✅ Email válido para rol usuario (gmail/hotmail)")
+    @DisplayName("✅ Email válido para rol usuario (cualquier proveedor, sin lista cerrada)")
     void emailValidoParaUsuario(String email) {
         assertDoesNotThrow(() -> usuarioService.validarEmailSegunRol(email, "usuario"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "victor151994@yahoo.com",
-            "victor.xc@outlook.com",
-            "CarlosPacheco_Administrador@sportcourt.com.pe",
-            "carlos@gmail.com.pe",
-            "carlos@hotmail.es",
-            "juan@example.com"
+            "persona",
+            "persona@",
+            "@gmail.com",
+            "persona@empresa",
+            "persona@empresa.c",
+            "persona@@gmail.com",
+            "per sona@gmail.com",
+            ".persona@gmail.com",
+            "persona.@gmail.com",
+            "per..sona@gmail.com",
+            "persona@-empresa.com",
+            "persona@empresa..com"
     })
-    @DisplayName("❌ Email inválido para rol usuario")
-    void emailInvalidoParaUsuario(String email) {
+    @DisplayName("❌ Email con formato inválido para rol usuario")
+    void emailFormatoInvalidoParaUsuario(String email) {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> usuarioService.validarEmailSegunRol(email, "usuario"));
-        assertTrue(ex.getMessage().contains("@gmail.com o @hotmail.com"));
+        assertTrue(ex.getMessage().contains("formato válido"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CarlosPacheco_Administrador@sportcourt.com.pe",
+            "cualquiera@sportcourt.com.pe",
+            "CUALQUIERA@SPORTCOURT.COM.PE",
+            "alguien@mail.sportcourt.com.pe"
+    })
+    @DisplayName("❌ Un usuario no puede usar el dominio reservado de administradores")
+    void emailDominioAdminRechazadoParaUsuario(String email) {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> usuarioService.validarEmailSegunRol(email, "usuario"));
+        assertTrue(ex.getMessage().contains("reservado para administradores"));
+    }
+
+    @Test
+    @DisplayName("❌ Email de más de 150 caracteres rechazado para rol usuario")
+    void emailDemasiadoLargoParaUsuario() {
+        String email = "a".repeat(140) + "@gmail.com.pe";
+        assertThrows(BusinessException.class,
+                () -> usuarioService.validarEmailSegunRol(email, "usuario"));
     }
 
     @ParameterizedTest

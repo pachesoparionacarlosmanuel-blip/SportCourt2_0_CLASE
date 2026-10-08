@@ -1,5 +1,6 @@
 package com.sportcourt.backend.controller;
 
+import com.sportcourt.backend.dto.CambiarClaseInscripcionRequest;
 import com.sportcourt.backend.dto.InscripcionDTO;
 import com.sportcourt.backend.model.Inscripcion;
 import com.sportcourt.backend.service.InscripcionService;
@@ -31,8 +32,8 @@ public class InscripcionController {
      * Obtener todas las inscripciones
      */
     @GetMapping
-    public ResponseEntity<List<Inscripcion>> listarInscripciones() {
-        List<Inscripcion> inscripciones = inscripcionService.listarInscripciones();
+    public ResponseEntity<List<InscripcionDTO>> listarInscripciones() {
+        List<InscripcionDTO> inscripciones = inscripcionService.listarInscripcionesConNombreClase();
         return ResponseEntity.ok(inscripciones);
     }
 
@@ -68,6 +69,17 @@ public ResponseEntity<Inscripcion> buscarInscripcion(
     public ResponseEntity<Inscripcion> crearInscripcion(@Valid @RequestBody InscripcionDTO inscripcionDTO) {
         Inscripcion inscripcionSaved = inscripcionService.crearInscripcion(inscripcionDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(inscripcionSaved);
+    }
+
+    /**
+     * Cambiar la clase de una inscripción existente.
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<Inscripcion> cambiarClaseInscripcion(
+            @PathVariable Integer id,
+            @Valid @RequestBody CambiarClaseInscripcionRequest request) {
+        Inscripcion inscripcionSaved = inscripcionService.cambiarClaseInscripcion(id, request.getClaseId());
+        return ResponseEntity.ok(inscripcionSaved);
     }
 
     /**
