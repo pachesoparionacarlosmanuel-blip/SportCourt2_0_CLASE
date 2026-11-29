@@ -47,18 +47,18 @@ public class LoginController {
             HttpServletResponse response) {
 
         // Validar entrada
-        if (datos == null ||
-                datos.getEmail() == null ||
-                datos.getEmail().isBlank() ||
+                if (datos == null ||
+                                datos.getIdentificador() == null ||
+                                datos.getIdentificador().isBlank() ||
                 datos.getPassword() == null ||
                 datos.getPassword().isBlank()) {
 
-            return error(HttpStatus.BAD_REQUEST, "Email y contraseña son requeridos", request);
+                        return error(HttpStatus.BAD_REQUEST, "Usuario o correo y contraseña son requeridos", request);
         }
 
         // Autenticar usuario mediante BCrypt
         Usuario usuario = authService.authenticate(
-                datos.getEmail(),
+                datos.getIdentificador(),
                 datos.getPassword()
         );
 
@@ -68,11 +68,7 @@ public class LoginController {
         }
 
         // Crear autoridad según el rol del usuario
-        String rol = usuario.getRol();
-
-        if (rol == null || rol.isBlank()) {
-            rol = "usuario";
-        }
+                String rol = com.sportcourt.backend.service.UsuarioService.perfilCanonico(usuario.getRol());
 
         Authentication authentication =
                 new UsernamePasswordAuthenticationToken(
@@ -112,7 +108,12 @@ public class LoginController {
                 usuario.getId(),
                 usuario.getNombre(),
                 usuario.getEmail(),
-                usuario.getRol()
+                rol,
+                usuario.getUsuario(),
+                usuario.getDni(),
+                usuario.getNombres(),
+                usuario.getApellidos(),
+                usuario.getEstado() == null ? com.sportcourt.backend.service.UsuarioService.ESTADO_ACTIVO : usuario.getEstado()
         );
 
         return ResponseEntity.ok(loginResponse);

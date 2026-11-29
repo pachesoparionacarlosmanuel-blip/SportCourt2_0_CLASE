@@ -44,17 +44,14 @@
       <p class="results-count"><strong id="results-count">6</strong> canchas disponibles</p>
       <div class="filter-pills">
         <button class="filter-pill active" data-filter="todos">Todos</button>
-        <button class="filter-pill" data-filter="fulbito">Fulbito</button>
-        <button class="filter-pill" data-filter="futbol">Fútbol</button>
-        <button class="filter-pill" data-filter="tenis">Tenis</button>
-        <button class="filter-pill" data-filter="piscina">Piscina</button>
       </div>
     </div>
 
     <div class="courts-grid" id="courts-grid">
 
       <article class="court-card" data-court-id="c1" data-sport="fulbito" data-name="Cancha de Fulbito A">
-        <div class="court-media" style="background-image:url('https://images.unsplash.com/photo-1551958219-acbc608c6377?w=600&q=80')">
+        <div class="court-media">
+          <img class="court-image" src="https://images.unsplash.com/photo-1551958219-acbc608c6377?w=600&q=80" alt="Cancha de Fulbito A">
           <span class="court-tag">⚽ Fulbito</span>
           <span class="court-status available">Disponible</span>
         </div>
@@ -69,7 +66,8 @@
       </article>
 
       <article class="court-card" data-court-id="c2" data-sport="futbol" data-name="Cancha de Fútbol 11">
-        <div class="court-media" style="background-image:url('https://images.unsplash.com/photo-1459865264687-595d652de67e?w=600&q=80')">
+        <div class="court-media">
+          <img class="court-image" src="https://images.unsplash.com/photo-1459865264687-595d652de67e?w=600&q=80" alt="Cancha de Fútbol 11">
           <span class="court-tag">🏟️ Fútbol</span>
           <span class="court-status available">Disponible</span>
         </div>
@@ -84,7 +82,8 @@
       </article>
 
       <article class="court-card" data-court-id="c3" data-sport="tenis" data-name="Cancha de Tenis 1">
-        <div class="court-media" style="background-image:url('https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?w=600&q=80')">
+        <div class="court-media">
+          <img class="court-image" src="https://images.unsplash.com/photo-1622279457486-62dcc4a431d6?w=600&q=80" alt="Cancha de Tenis 1">
           <span class="court-tag">🎾 Tenis</span>
           <span class="court-status available">Disponible</span>
         </div>
@@ -99,7 +98,8 @@
       </article>
 
       <article class="court-card" data-court-id="c4" data-sport="tenis" data-name="Cancha de Tenis 2">
-        <div class="court-media is-unavailable" style="background-image:url('https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=600&q=80')">
+        <div class="court-media is-unavailable">
+          <img class="court-image" src="https://images.unsplash.com/photo-1554068865-24cecd4e34b8?w=600&q=80" alt="Cancha de Tenis 2">
           <span class="court-tag">🎾 Tenis</span>
           <span class="court-status unavailable">No disponible hoy</span>
         </div>
@@ -114,7 +114,8 @@
       </article>
 
       <article class="court-card" data-court-id="c5" data-sport="piscina" data-name="Piscina Olímpica">
-        <div class="court-media" style="background-image:url('https://images.unsplash.com/photo-1600965962102-9d260a71890d?w=600&q=80')">
+        <div class="court-media">
+          <img class="court-image" src="https://images.unsplash.com/photo-1600965962102-9d260a71890d?w=600&q=80" alt="Piscina Olímpica">
           <span class="court-tag">🏊 Piscina</span>
           <span class="court-status available">Disponible</span>
         </div>
@@ -129,7 +130,8 @@
       </article>
 
       <article class="court-card" data-court-id="c6" data-sport="fulbito" data-name="Cancha Fulbito B">
-        <div class="court-media" style="background-image:url('https://images.unsplash.com/photo-1606925797300-0b35e9d1794e?w=600&q=80')">
+        <div class="court-media">
+          <img class="court-image" src="https://images.unsplash.com/photo-1606925797300-0b35e9d1794e?w=600&q=80" alt="Cancha Fulbito B">
           <span class="court-tag">⚽ Fulbito</span>
           <span class="court-status available">Disponible</span>
         </div>
@@ -178,6 +180,8 @@
     </div>
   </div>
 
+  <script src="assets/js/catalogos-ui.js"></script>
+  <script src="assets/js/court-presentation.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

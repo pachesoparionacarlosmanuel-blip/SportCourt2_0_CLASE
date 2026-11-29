@@ -15,10 +15,15 @@ USE sportcourt_clase;
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
+    dni VARCHAR(8) NULL UNIQUE,
+    nombres VARCHAR(100) NULL,
+    apellidos VARCHAR(100) NULL,
+    usuario VARCHAR(50) NULL UNIQUE,
+    nombre VARCHAR(201) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
-    rol VARCHAR(20) NOT NULL
+    rol VARCHAR(20) NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'ACTIVO'
 );
 
 -- =========================================================
@@ -105,7 +110,11 @@ CREATE TABLE IF NOT EXISTS codigo_verificacion (
     email VARCHAR(150) NOT NULL,
     tipo VARCHAR(20) NOT NULL,
     codigo_hash VARCHAR(100) NOT NULL,
-    nombre VARCHAR(100) NULL,
+    nombre VARCHAR(201) NULL,
+    dni VARCHAR(8) NULL,
+    nombres VARCHAR(100) NULL,
+    apellidos VARCHAR(100) NULL,
+    usuario VARCHAR(50) NULL,
     password_hash VARCHAR(255) NULL,
     intentos INT NOT NULL DEFAULT 0,
     usado BOOLEAN NOT NULL DEFAULT FALSE,

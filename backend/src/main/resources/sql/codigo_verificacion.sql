@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS codigo_verificacion (
     email VARCHAR(150) NOT NULL,
     tipo VARCHAR(20) NOT NULL,               -- REGISTRO | RECUPERACION
     codigo_hash VARCHAR(100) NOT NULL,       -- hash BCrypt del código (nunca el código en claro)
-    nombre VARCHAR(100) NULL,                -- solo registro pendiente
+    nombre VARCHAR(201) NULL,                -- nombre completo temporal del registro
+    dni VARCHAR(8) NULL,
+    nombres VARCHAR(100) NULL,
+    apellidos VARCHAR(100) NULL,
+    usuario VARCHAR(50) NULL,
     password_hash VARCHAR(255) NULL,         -- solo registro pendiente: contraseña en BCrypt
     intentos INT NOT NULL DEFAULT 0,
     usado BOOLEAN NOT NULL DEFAULT FALSE,

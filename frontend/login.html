@@ -45,8 +45,8 @@
           <p class="subtitle">Inicia sesión para gestionar tus reservas</p>
           <form id="login-form">
             <div class="field">
-              <label for="email">Correo electrónico</label>
-              <input type="email" id="email" placeholder="carlos@email.com" required>
+              <label for="login-identificador">Usuario o correo electrónico</label>
+              <input type="text" id="login-identificador" autocomplete="username" placeholder="usuario o correo@ejemplo.com" required>
             </div>
             <div class="field">
               <div class="field-row">
@@ -73,8 +73,20 @@
           <p class="subtitle">Te enviaremos un código para verificar tu correo</p>
           <form id="registro-form" novalidate>
             <div class="field">
-              <label for="registro-nombre">Nombre completo</label>
-              <input type="text" id="registro-nombre" maxlength="100" autocomplete="name" placeholder="Carlos Pacheco" required>
+              <label for="registro-dni">DNI</label>
+              <input type="text" id="registro-dni" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 dígitos" required>
+            </div>
+            <div class="field">
+              <label for="registro-nombres">Nombres</label>
+              <input type="text" id="registro-nombres" maxlength="100" autocomplete="given-name" placeholder="Nombres" required>
+            </div>
+            <div class="field">
+              <label for="registro-apellidos">Apellidos</label>
+              <input type="text" id="registro-apellidos" maxlength="100" autocomplete="family-name" placeholder="Apellidos" required>
+            </div>
+            <div class="field">
+              <label for="registro-usuario">Nombre de usuario</label>
+              <input type="text" id="registro-usuario" maxlength="50" autocomplete="username" placeholder="Elige un usuario" required>
             </div>
             <div class="field">
               <label for="registro-email">Correo electrónico</label>

@@ -76,12 +76,13 @@ de login.
 Un administrador tiene, además de todo lo del Usuario, acceso al **Panel Admin**
 (visible solo para su rol; cualquier otra persona que intente entrar es redirigida).
 
-El panel tiene tres pestañas: **Canchas**, **Clases** y **Reservas**.
+El panel tiene pestañas para **Canchas**, **Clases**, **Reservas** y **Usuarios**.
 
 ### Gestionar canchas
 
 - **Agregar cancha:** botón "Agregar cancha", completa nombre, deporte, descripción,
   precio por hora, capacidad, imagen (URL) y estado (Disponible / No disponible).
+  Los deportes y los filtros se cargan desde el catálogo del backend.
 - **Editar cancha:** botón "Editar" sobre la tarjeta de la cancha, modifica los campos
   y guarda.
 - **Eliminar cancha:** botón "Eliminar", pide confirmación antes de borrar.
@@ -90,6 +91,7 @@ El panel tiene tres pestañas: **Canchas**, **Clases** y **Reservas**.
 
 - **Agregar clase:** botón "Agregar clase", completa nombre, ícono, nivel/edades,
   horario, profesor, precio mensual y cupos disponibles.
+  Los niveles/edades se cargan desde el catálogo del backend.
 - **Editar / Eliminar clase:** igual que canchas, con confirmación antes de eliminar.
 
 ### Gestionar reservas
@@ -98,6 +100,15 @@ El panel tiene tres pestañas: **Canchas**, **Clases** y **Reservas**.
   precio y estado.
 - **Cancelar reserva:** disponible para reservas activas, pide confirmación.
 - **Eliminar reserva:** borra el registro por completo, pide confirmación.
+
+### Gestionar usuarios
+
+- La tabla permite buscar por DNI, nombre, usuario, correo, perfil o estado.
+- **Agregar usuario / Editar:** permite mantener datos, correo, perfil y estado.
+  La contraseña se guarda con BCrypt; al editar, dejarla vacía conserva la actual.
+- Cambia el estado entre **Activo** e **Inactivo** para dar de baja o reactivar.
+  No se eliminan usuarios físicamente y no se puede dar de baja ni cambiar el
+  perfil del último administrador activo.
 
 En todos los casos, si una operación falla (por ejemplo, datos inválidos o un
 conflicto de negocio), aparece un mensaje explicando el motivo en vez de un error

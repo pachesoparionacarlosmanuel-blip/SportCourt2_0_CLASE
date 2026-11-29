@@ -13,9 +13,21 @@ import jakarta.validation.constraints.Size;
  */
 public class SolicitudRegistroRequest {
 
-    @NotBlank(message = "El nombre es requerido")
-    @Size(max = 100, message = "El nombre no puede superar 100 caracteres")
-    private String nombre;
+    @NotBlank(message = "El DNI es requerido")
+    @jakarta.validation.constraints.Pattern(regexp = "^\\d{8}$", message = "El DNI debe tener ocho dígitos")
+    private String dni;
+
+    @NotBlank(message = "Los nombres son requeridos")
+    @Size(max = 100, message = "Los nombres no pueden superar 100 caracteres")
+    private String nombres;
+
+    @NotBlank(message = "Los apellidos son requeridos")
+    @Size(max = 100, message = "Los apellidos no pueden superar 100 caracteres")
+    private String apellidos;
+
+    @NotBlank(message = "El nombre de usuario es requerido")
+    @Size(max = 50, message = "El nombre de usuario no puede superar 50 caracteres")
+    private String usuario;
 
     @NotBlank(message = "El email es requerido")
     @Email(message = "El email no es válido")
@@ -32,12 +44,36 @@ public class SolicitudRegistroRequest {
     public SolicitudRegistroRequest() {
     }
 
-    public String getNombre() {
-        return nombre;
+    public String getDni() {
+        return dni;
     }
 
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
+    public void setDni(String dni) {
+        this.dni = dni;
+    }
+
+    public String getNombres() {
+        return nombres;
+    }
+
+    public void setNombres(String nombres) {
+        this.nombres = nombres;
+    }
+
+    public String getApellidos() {
+        return apellidos;
+    }
+
+    public void setApellidos(String apellidos) {
+        this.apellidos = apellidos;
+    }
+
+    public String getUsuario() {
+        return usuario;
+    }
+
+    public void setUsuario(String usuario) {
+        this.usuario = usuario;
     }
 
     public String getEmail() {

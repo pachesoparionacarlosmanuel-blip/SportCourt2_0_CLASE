@@ -45,7 +45,12 @@ class RegistroControllerTest extends AbstractControllerTest {
 
     private Map<String, Object> solicitud(String nombre, String email, String password, String confirmar) {
         Map<String, Object> body = new HashMap<>();
-        body.put("nombre", nombre);
+        String[] partesNombre = nombre.trim().split("\\s+", 2);
+        String sufijo = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        body.put("dni", String.format("%08d", Math.floorMod(UUID.randomUUID().hashCode(), 100_000_000)));
+        body.put("nombres", partesNombre[0]);
+        body.put("apellidos", partesNombre.length > 1 ? partesNombre[1] : "Prueba");
+        body.put("usuario", "registro" + sufijo);
         body.put("email", email);
         body.put("password", password);
         body.put("confirmarPassword", confirmar);
@@ -69,8 +74,9 @@ class RegistroControllerTest extends AbstractControllerTest {
     @DisplayName("Registro completo: código enviado, verificado, cuenta creada con rol usuario, BCrypt y login")
     void registroCompleto() throws Exception {
         String email = emailUnico("gmail.com");
+        Map<String, Object> datosRegistro = solicitud("Ana Torres", email, PASSWORD, PASSWORD);
 
-        HttpResponse<String> solicitud = solicitarCodigo(solicitud("Ana Torres", email, PASSWORD, PASSWORD));
+        HttpResponse<String> solicitud = solicitarCodigo(datosRegistro);
         assertEquals(202, solicitud.statusCode(), solicitud.body());
         assertFalse(solicitud.body().contains(emailService.ultimoCodigo(email)),
                 "La respuesta nunca debe incluir el código");
@@ -86,12 +92,21 @@ class RegistroControllerTest extends AbstractControllerTest {
 
         JsonNode body = json(verificacion);
         assertEquals(email, body.get("email").asText());
-        assertEquals("usuario", body.get("rol").asText());
+        assertEquals("CLIENTE", body.get("rol").asText());
+        assertEquals(datosRegistro.get("dni"), body.get("dni").asText());
+        assertEquals(datosRegistro.get("usuario"), body.get("usuario").asText());
+        assertEquals("Ana", body.get("nombres").asText());
+        assertEquals("Torres", body.get("apellidos").asText());
+        assertEquals("ACTIVO", body.get("estado").asText());
         assertFalse(verificacion.body().contains("password"), "No debe exponer la contraseña");
 
         Usuario creado = usuarioRepository.findByEmail(email).orElseThrow();
         assertEquals("Ana Torres", creado.getNombre());
-        assertEquals("usuario", creado.getRol());
+        assertEquals(datosRegistro.get("dni"), creado.getDni());
+        assertEquals(datosRegistro.get("usuario"), creado.getUsuario());
+        assertEquals("Ana", creado.getNombres());
+        assertEquals("Torres", creado.getApellidos());
+        assertEquals("CLIENTE", creado.getRol());
         assertNotEquals(PASSWORD, creado.getPassword(), "La contraseña no debe guardarse en texto plano");
         assertTrue(creado.getPassword().startsWith("$2"), "La contraseña debe guardarse con BCrypt");
         assertTrue(passwordEncoder.matches(PASSWORD, creado.getPassword()));
@@ -102,6 +117,27 @@ class RegistroControllerTest extends AbstractControllerTest {
 
         // Y un usuario registrado no tiene permisos de admin.
         assertEquals(403, get(session, "/api/usuarios").statusCode());
+    }
+
+    @Test
+    @DisplayName("Registro conserva nombre completo de 201 caracteres y permite login por correo")
+    void nombreCompletoMaximoYLoginPorCorreo() throws Exception {
+        String email = emailUnico("gmail.com");
+        Map<String, Object> body = solicitud("Nombre Apellido", email, PASSWORD, PASSWORD);
+        body.put("nombres", "N".repeat(100));
+        body.put("apellidos", "A".repeat(100));
+
+        HttpResponse<String> solicitar = solicitarCodigo(body);
+        assertEquals(202, solicitar.statusCode(), solicitar.body());
+
+        String codigo = emailService.ultimoCodigo(email);
+        HttpResponse<String> verificar = verificar(email, codigo);
+        assertEquals(201, verificar.statusCode(), verificar.body());
+
+        Usuario creado = usuarioRepository.findByEmail(email).orElseThrow();
+        assertEquals(201, creado.getNombre().length());
+        assertEquals("N".repeat(100) + " " + "A".repeat(100), creado.getNombre());
+        assertNotNull(login(email, PASSWORD));
     }
 
     @Test
@@ -147,13 +183,16 @@ class RegistroControllerTest extends AbstractControllerTest {
         String email = emailUnico("hotmail.com");
         Map<String, Object> body = solicitud("Intento Admin", email, PASSWORD, PASSWORD);
         body.put("rol", "admin");
+        body.put("estado", "INACTIVO");
 
         HttpResponse<String> response = solicitarCodigo(body);
 
         if (response.statusCode() == 202) {
             HttpResponse<String> verificacion = verificar(email, emailService.ultimoCodigo(email));
             assertEquals(201, verificacion.statusCode(), verificacion.body());
-            assertEquals("usuario", usuarioRepository.findByEmail(email).orElseThrow().getRol());
+            Usuario creado = usuarioRepository.findByEmail(email).orElseThrow();
+            assertEquals("CLIENTE", creado.getRol());
+            assertEquals("ACTIVO", creado.getEstado());
         } else {
             // Si el servidor rechazara campos desconocidos, tampoco se crea nada.
             assertEquals(400, response.statusCode(), response.body());
@@ -171,6 +210,34 @@ class RegistroControllerTest extends AbstractControllerTest {
 
         assertEquals(409, response.statusCode(), response.body());
         assertEquals(0, emailService.envios(email));
+    }
+
+    @Test
+    @DisplayName("DNI duplicado: 409 y no se envía código")
+    void dniDuplicado() throws Exception {
+        Usuario existente = crearUsuario(uniqueEmail("dni-duplicado"), "OtraClave123", "usuario");
+        Map<String, Object> body = solicitud("Persona Nueva", emailUnico("example.com"), PASSWORD, PASSWORD);
+        body.put("dni", existente.getDni());
+
+        HttpResponse<String> response = solicitarCodigo(body);
+
+        assertEquals(409, response.statusCode(), response.body());
+        assertTrue(json(response).get("message").asText().contains("DNI"));
+        assertEquals(0, emailService.envios((String) body.get("email")));
+    }
+
+    @Test
+    @DisplayName("Nombre de usuario duplicado: 409 y no se envía código")
+    void usuarioDuplicado() throws Exception {
+        Usuario existente = crearUsuario(uniqueEmail("usuario-duplicado"), "OtraClave123", "usuario");
+        Map<String, Object> body = solicitud("Persona Nueva", emailUnico("example.com"), PASSWORD, PASSWORD);
+        body.put("usuario", existente.getUsuario().toUpperCase());
+
+        HttpResponse<String> response = solicitarCodigo(body);
+
+        assertEquals(409, response.statusCode(), response.body());
+        assertTrue(json(response).get("message").asText().contains("usuario"));
+        assertEquals(0, emailService.envios((String) body.get("email")));
     }
 
     @Test

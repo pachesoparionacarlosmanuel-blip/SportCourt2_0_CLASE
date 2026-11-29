@@ -301,7 +301,12 @@ input[type="email"]:focus, input[type="password"]:focus, input[type="text"]:focu
 .court-card:hover{transform:translateY(-3px);box-shadow:0 14px 28px -16px rgba(12,61,31,.35);}
 .court-media{
   position:relative;height:170px;
+  overflow:hidden;background-color:#214b38;
   background-size:cover;background-position:center;
+}
+.court-image{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;
 }
 .court-tag{
   position:absolute;top:14px;left:14px;
@@ -321,6 +326,7 @@ input[type="email"]:focus, input[type="password"]:focus, input[type="text"]:focu
 }
 .court-media.is-unavailable{display:flex;align-items:center;justify-content:center;}
 .court-media.is-unavailable::before{content:"";position:absolute;inset:0;background:rgba(15,15,15,.35);}
+.court-media.is-unavailable .court-image{filter:brightness(.65);}
 .court-media.is-unavailable .court-status{position:relative;z-index:1;top:auto;right:auto;}
 
 .court-body{padding:20px 22px 22px;}

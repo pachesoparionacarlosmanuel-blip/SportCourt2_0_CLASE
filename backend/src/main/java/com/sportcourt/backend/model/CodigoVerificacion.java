@@ -42,8 +42,20 @@ public class CodigoVerificacion {
     @Column(name = "codigo_hash", nullable = false, length = 100)
     private String codigoHash;
 
-    @Column(length = 100)
+    @Column(length = 201)
     private String nombre;
+
+    @Column(length = 8)
+    private String dni;
+
+    @Column(length = 100)
+    private String nombres;
+
+    @Column(length = 100)
+    private String apellidos;
+
+    @Column(name = "usuario", length = 50)
+    private String usuario;
 
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
@@ -101,6 +113,38 @@ public class CodigoVerificacion {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getDni() {
+        return dni;
+    }
+
+    public void setDni(String dni) {
+        this.dni = dni;
+    }
+
+    public String getNombres() {
+        return nombres;
+    }
+
+    public void setNombres(String nombres) {
+        this.nombres = nombres;
+    }
+
+    public String getApellidos() {
+        return apellidos;
+    }
+
+    public void setApellidos(String apellidos) {
+        this.apellidos = apellidos;
+    }
+
+    public String getUsuario() {
+        return usuario;
+    }
+
+    public void setUsuario(String usuario) {
+        this.usuario = usuario;
     }
 
     public String getPasswordHash() {

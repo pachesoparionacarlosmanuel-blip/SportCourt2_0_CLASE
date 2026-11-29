@@ -52,8 +52,8 @@ public class RecuperacionPasswordService {
     public void solicitarCodigo(String emailSolicitado) {
         String email = RegistroService.normalizarEmail(emailSolicitado);
 
-        Optional<Usuario> usuario = usuarioRepository.findByEmail(email)
-                .filter(u -> UsuarioService.ROL_USUARIO.equals(u.getRol()));
+        Optional<Usuario> usuario = usuarioRepository.findByEmailIgnoreCase(email)
+            .filter(u -> UsuarioService.esPerfilCliente(u.getRol()));
         if (usuario.isEmpty()) {
             return;
         }
@@ -77,8 +77,8 @@ public class RecuperacionPasswordService {
 
         codigoService.verificarYConsumir(email, CodigoVerificacion.Tipo.RECUPERACION, solicitud.getCodigo());
 
-        Usuario usuario = usuarioRepository.findByEmail(email)
-                .filter(u -> UsuarioService.ROL_USUARIO.equals(u.getRol()))
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(email)
+            .filter(u -> UsuarioService.esPerfilCliente(u.getRol()))
                 .orElseThrow(() -> new CodigoInvalidoException(CodigoVerificacionService.MENSAJE_CODIGO_INVALIDO));
 
         usuario.setPassword(passwordEncoder.encode(solicitud.getPassword()));

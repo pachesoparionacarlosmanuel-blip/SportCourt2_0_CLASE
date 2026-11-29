@@ -25,10 +25,17 @@ async function parseApiError(respuesta, mensajePorDefecto) {
 // dominios), excepto el dominio reservado de administradores.
 const EMAIL_USUARIO_RE = /^(?=.{3,150}$)[A-Za-z0-9_%+-]+(\.[A-Za-z0-9_%+-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 const DOMINIO_ADMIN_RE = /@(.+\.)?sportcourt\.com\.pe$/i;
-const EMAIL_ADMIN_RE = /^[A-Z][a-z]+[A-Z][a-z]+_Administrador@sportcourt\.com\.pe$/;
+const EMAIL_ADMIN_RE = /^[A-Z][a-z]+[A-Z][a-z]+_Administrador@sportcourt\.com\.pe$/i;
+function normalizarPerfilUI(perfil) {
+  const valor = String(perfil || '').trim().toUpperCase();
+  if (valor === 'ADMIN') return 'ADMIN';
+  if (valor === 'CLIENTE' || valor === 'USUARIO') return 'CLIENTE';
+  return 'invitado';
+}
+
 function validarEmailSegunRol(email, rol) {
   const valor = String(email || '').trim();
-  if (rol === 'admin') {
+  if (normalizarPerfilUI(rol) === 'ADMIN') {
     return EMAIL_ADMIN_RE.test(valor)
       ? ''
       : 'El correo de un administrador debe tener el formato PrimerNombrePrimerApellido_Administrador@sportcourt.com.pe (ej.: CarlosPacheco_Administrador@sportcourt.com.pe)';
@@ -45,6 +52,32 @@ function asArray(valor, contexto) {
   if (Array.isArray(valor)) return valor;
   console.error('Respuesta de API con forma inesperada (se esperaba un array): ' + contexto, valor);
   return [];
+}
+
+function claveCatalogo(valor) {
+  return String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+const etiquetasDeporte = {
+  fulbito: '⚽ Fulbito',
+  futbol: '🏟️ Fútbol',
+  tenis: '🎾 Tenis',
+  piscina: '🏊 Piscina',
+  voley: '🏐 Vóley',
+  voleibol: '🏐 Vóley',
+  basquet: '🏀 Básquet',
+  basketball: '🏀 Básquet',
+  padel: '🎾 Pádel'
+};
+
+function etiquetaDeporte(valor) {
+  const normalizado = claveCatalogo(valor);
+  const presentation = window.SportCourtCourtPresentation.presentacion(valor);
+  return etiquetasDeporte[normalizado] || (presentation.icon + ' ' + presentation.label);
+}
+
+async function cargarCatalogoDesdeAPI(nombre) {
+  return window.SportCourtCatalogosUI.cargarDesdeBackend(fetch, API_URL, nombre);
 }
 
 // Adapta una ClaseDTO del backend (id, name, icon, level, schedule,
@@ -85,7 +118,7 @@ async function cargarCanchasDesdeAPI() {
 // ROLES: helpers compartidos por todas las páginas
 // =================================================
 function getRole() {
-  return localStorage.getItem('sportcourt_role') || 'invitado';
+  return normalizarPerfilUI(localStorage.getItem('sportcourt_role'));
 }
 function getUserName() {
   return localStorage.getItem('sportcourt_user_name') || 'Invitado';
@@ -116,15 +149,16 @@ async function getCsrfTokenAsync() {
 }
 
 // ---------------------------------------------
-// Login: asigna rol según el correo y redirige
-// admin... -> Administrador | cualquier otro -> Usuario
+// Login: usa el perfil que valida el backend para redirigir.
 // ---------------------------------------------
 const loginForm = document.getElementById('login-form');
+const MENSAJE_LOGIN_FALLIDO =
+  'No se pudo iniciar sesión. Verifica tu usuario y contraseña. Si necesitas ayuda para acceder, comunícate con el administrador de SportCourt.';
 if (loginForm) {
   loginForm.addEventListener('submit', async function (e) {
     e.preventDefault();
 
-    const email = document.getElementById('email').value.trim();
+    const identificador = document.getElementById('login-identificador').value.trim();
     const password = document.getElementById('password').value;
 
     try {
@@ -147,23 +181,23 @@ if (loginForm) {
           'Content-Type': 'application/json',
           [csrf.headerName]: csrf.token
         },
-        body: JSON.stringify({ email: email, password: password })
+        body: JSON.stringify({ usuario: identificador, password: password })
       });
 
       const usuario = await respuesta.json();
 
       if (!respuesta.ok) {
-        alert(usuario.message || 'Correo o contraseña incorrectos');
+        alert(MENSAJE_LOGIN_FALLIDO);
         return;
       }
 
       localStorage.setItem('sportcourt_user', usuario.email);
       localStorage.setItem('sportcourt_user_id', usuario.id);
-      localStorage.setItem('sportcourt_role', usuario.rol);
+      const perfil = normalizarPerfilUI(usuario.rol);
+      localStorage.setItem('sportcourt_role', perfil);
       localStorage.setItem('sportcourt_user_name', usuario.nombre);
 
-      window.location.href =
-        usuario.rol === 'admin' ? 'admin.html' : 'index.html';
+      window.location.href = perfil === 'ADMIN' ? 'admin.html' : 'index.html';
 
     } catch (error) {
       console.error('Error al conectar con el backend:', error);
@@ -251,7 +285,7 @@ if (authPanels.length) {
 
   function volverAlLogin(email, mensaje) {
     mostrarPanel('panel-login');
-    document.getElementById('email').value = email;
+    document.getElementById('login-identificador').value = email;
     document.getElementById('password').value = '';
     document.getElementById('password').focus();
     mostrarMensaje(document.getElementById('login-form'), mensaje, 'ok');
@@ -264,7 +298,8 @@ if (authPanels.length) {
   });
   document.getElementById('forgot-link').addEventListener('click', function (e) {
     e.preventDefault();
-    document.getElementById('olvido-email').value = document.getElementById('email').value.trim();
+    const identificador = document.getElementById('login-identificador').value.trim();
+    document.getElementById('olvido-email').value = identificador.includes('@') ? identificador : '';
     mostrarPanel('panel-olvido');
   });
   document.querySelectorAll('[data-auth-go]').forEach(function (link) {
@@ -279,14 +314,23 @@ if (authPanels.length) {
   registroForm.addEventListener('submit', function (e) {
     e.preventDefault();
     const datos = {
-      nombre: document.getElementById('registro-nombre').value.trim(),
+      dni: document.getElementById('registro-dni').value.trim(),
+      nombres: document.getElementById('registro-nombres').value.trim(),
+      apellidos: document.getElementById('registro-apellidos').value.trim(),
+      usuario: document.getElementById('registro-usuario').value.trim(),
       email: document.getElementById('registro-email').value.trim(),
       password: document.getElementById('registro-password').value,
       confirmarPassword: document.getElementById('registro-confirmar').value
     };
 
-    const error = !datos.nombre
-      ? 'El nombre es requerido'
+    const error = !/^\d{8}$/.test(datos.dni)
+      ? 'El DNI debe tener ocho dígitos'
+      : !datos.nombres
+        ? 'Escribe tus nombres'
+        : !datos.apellidos
+          ? 'Escribe tus apellidos'
+          : !datos.usuario
+            ? 'El nombre de usuario es requerido'
       : validarEmailSegunRol(datos.email, 'usuario') || validarPasswords(datos.password, datos.confirmarPassword);
     if (error) {
       mostrarMensaje(registroForm, error, 'error');
@@ -433,7 +477,7 @@ if (navbar) {
   const reservasLink = navbar.querySelector('a[href="reservas.html"]');
   const perfilLink = navbar.querySelector('a[href="perfil.html"]');
 
-  if (adminLink) adminLink.style.display = role === 'admin' ? 'inline-block' : 'none';
+  if (adminLink) adminLink.style.display = role === 'ADMIN' ? 'inline-block' : 'none';
 
   if (role === 'invitado') {
     if (userChip) {
@@ -453,7 +497,7 @@ if (navbar) {
       if (avatar) avatar.textContent = name.charAt(0).toUpperCase();
       if (nameSpan) {
         nameSpan.textContent = name;
-        if (role === 'admin') {
+        if (role === 'ADMIN') {
           nameSpan.innerHTML = escapeHtml(name) + '<span class="role-tag">Admin</span>';
         }
       }
@@ -475,7 +519,7 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
 }
 
 // Panel Admin: solo accesible para administradores
-if (document.body.dataset.page === 'admin' && getRole() !== 'admin') {
+if (document.body.dataset.page === 'admin' && getRole() !== 'ADMIN') {
   window.location.href = 'index.html';
 }
 
@@ -519,18 +563,62 @@ let canchasAPI = null;
 
 const courtsGrid = document.getElementById('courts-grid');
 if (courtsGrid) {
-  const filterPills = document.querySelectorAll('.filter-pill');
+  const filterPillsContainer = document.querySelector('.filter-pills');
   const searchInput = document.getElementById('court-search');
   const resultsCount = document.getElementById('results-count');
   let activeFilter = 'todos';
+  let deportesCatalogo = [];
+
+  function attachCourtImageFallbacks() {
+    courtsGrid.querySelectorAll('.court-image').forEach(function (image) {
+      function useFallback() {
+        if (image.dataset.fallbackApplied === 'true') return;
+        image.dataset.fallbackApplied = 'true';
+        const sport = image.closest('.court-card')?.dataset.sport || '';
+        image.src = window.SportCourtCourtPresentation.presentacion(sport).fallback;
+      }
+
+      image.addEventListener('error', useFallback, { once: true });
+      if (image.complete && image.naturalWidth === 0) useFallback();
+    });
+  }
+
+  function renderSportFilters(deportes) {
+    const allSports = deportes.concat((canchasAPI || []).map(function (cancha) {
+      return cancha.sport;
+    }).filter(Boolean));
+    const uniqueSports = Array.from(new Map(allSports.map(function (deporte) {
+      return [claveCatalogo(deporte), deporte];
+    })).values());
+    filterPillsContainer.innerHTML = '<button class="filter-pill' +
+      (activeFilter === 'todos' ? ' active' : '') + '" data-filter="todos">Todos</button>' +
+      uniqueSports.map(function (deporte) {
+        const activeClass = claveCatalogo(activeFilter) === claveCatalogo(deporte) ? ' active' : '';
+        return '<button class="filter-pill' + activeClass + '" data-filter="' + escapeHtml(deporte) + '">' +
+          escapeHtml(etiquetaDeporte(deporte)) + '</button>';
+      }).join('');
+    filterPillsContainer.querySelectorAll('.filter-pill').forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        filterPillsContainer.querySelectorAll('.filter-pill').forEach(function (p) {
+          p.classList.remove('active');
+        });
+        pill.classList.add('active');
+        activeFilter = pill.dataset.filter;
+        applyFilters();
+      });
+    });
+  }
 
   function renderPublicCourts() {
     const courts = canchasAPI || getCourts();
     courtsGrid.innerHTML = courts.map(function (c) {
       const available = c.status === 'disponible';
+      const presentation = window.SportCourtCourtPresentation.presentacion(c.sport);
+      const imageSource = presentation.image || c.image || presentation.fallback;
       return '<article class=\"court-card\" data-court-id=\"' + c.id + '\" data-sport=\"' + escapeHtml(c.sport) + '\" data-name=\"' + escapeHtml(c.name) + '\">' +
-        '<div class=\"court-media' + (available ? '' : ' is-unavailable') + '\" style=\"background-image:url(\'' + escapeHtml(c.image || '') + '\')\">' +
-        '<span class=\"court-tag\">' + (c.sport === 'fulbito' ? '⚽ Fulbito' : c.sport === 'futbol' ? '🏟️ Fútbol' : c.sport === 'tenis' ? '🎾 Tenis' : '🏊 Piscina') + '</span>' +
+        '<div class=\"court-media' + (available ? '' : ' is-unavailable') + '\">' +
+        '<img class=\"court-image\" src=\"' + escapeHtml(imageSource) + '\" alt=\"' + escapeHtml(c.name + ' - ' + presentation.label) + '\" loading=\"lazy\">' +
+        '<span class=\"court-tag\">' + escapeHtml(etiquetaDeporte(c.sport)) + '</span>' +
         '<span class=\"court-status ' + (available ? 'available' : 'unavailable') + '\">' + (available ? 'Disponible' : 'No disponible') + '</span>' +
         '</div>' +
         '<div class=\"court-body\">' +
@@ -542,6 +630,8 @@ if (courtsGrid) {
         '</div></article>';
     }).join('');
 
+    attachCourtImageFallbacks();
+
     courtsGrid.querySelectorAll('.reserve-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         const card = btn.closest('.court-card');
@@ -549,6 +639,8 @@ if (courtsGrid) {
       });
     });
   }
+
+  attachCourtImageFallbacks();
 
   cargarCanchasDesdeAPI().then(function (canchas) {
 
@@ -568,6 +660,7 @@ if (courtsGrid) {
       });
 
       renderPublicCourts();
+      renderSportFilters(deportesCatalogo);
       applyFilters();
 
     } else {
@@ -575,6 +668,16 @@ if (courtsGrid) {
     }
 
     resaltarCanchaSolicitada();
+  });
+
+  cargarCatalogoDesdeAPI('deportes').then(function (deportes) {
+    deportesCatalogo = deportes;
+    renderSportFilters(deportesCatalogo);
+    applyFilters();
+  }).catch(function (error) {
+    console.error('Error al cargar los deportes para los filtros:', error);
+    renderSportFilters([]);
+    applyFilters();
   });
 
   // Si se llega desde "Ver cancha" (canchas.html?cancha=ID), desplaza la
@@ -597,7 +700,8 @@ if (courtsGrid) {
     let visible = 0;
 
     cards.forEach(function (card) {
-      const matchesSport = activeFilter === 'todos' || card.dataset.sport === activeFilter;
+      const matchesSport = activeFilter === 'todos'
+        || claveCatalogo(card.dataset.sport) === claveCatalogo(activeFilter);
       const matchesQuery = card.dataset.name.toLowerCase().includes(query);
       const show = matchesSport && matchesQuery;
       card.hidden = !show;
@@ -606,15 +710,6 @@ if (courtsGrid) {
 
     if (resultsCount) resultsCount.textContent = visible;
   }
-
-  filterPills.forEach(function (pill) {
-    pill.addEventListener('click', function () {
-      filterPills.forEach(function (p) { p.classList.remove('active'); });
-      pill.classList.add('active');
-      activeFilter = pill.dataset.filter;
-      applyFilters();
-    });
-  });
 
   if (searchInput) {
     searchInput.addEventListener('input', applyFilters);
@@ -1119,7 +1214,7 @@ if (reservasList) {
 async function cargarEstadoInscripciones() {
   const currentUserId = Number(localStorage.getItem('sportcourt_user_id'));
 
-  if (getRole() === 'admin') {
+  if (getRole() === 'ADMIN') {
     document.querySelectorAll('.enroll-btn').forEach(function (btn) {
       btn.textContent = 'No disponible para admin';
       btn.disabled = true;
@@ -1175,7 +1270,7 @@ function wireEnrollButtons() {
         return;
       }
 
-      if (getRole() === 'admin') {
+      if (getRole() === 'ADMIN') {
         alert('Los administradores no pueden inscribirse a clases.');
         return;
       }
@@ -1341,7 +1436,7 @@ async function cargarMisInscripciones() {
   }
 
   const currentUserId = Number(localStorage.getItem('sportcourt_user_id'));
-  const esAdmin = getRole() === 'admin';
+  const esAdmin = getRole() === 'ADMIN';
 
   if (!currentUserId && !esAdmin) {
     lista.innerHTML = '<p class="text-gray-500">No hay un usuario identificado.</p>';
@@ -1561,7 +1656,7 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
   window.addEventListener('pageshow', function () {
     const role = getRole();
     const page = document.body.dataset.page;
-    if ((page === 'admin' && role !== 'admin') || ((page === 'reservas' || page === 'perfil') && role === 'invitado')) {
+    if ((page === 'admin' && role !== 'ADMIN') || ((page === 'reservas' || page === 'perfil') && role === 'invitado')) {
       window.location.replace(page === 'admin' ? 'index.html' : 'login.html');
     }
   });
@@ -1570,7 +1665,7 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
 // =================================================
 // PANEL ADMIN: datos + CRUD de canchas, clases y reservas
 // =================================================
-if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
+  if (document.body.dataset.page === 'admin' && getRole() === 'ADMIN') {
 
   // =============================================
   // API BACKEND - CANCHAS
@@ -1660,8 +1755,6 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
     renderReservations();
   });
 
-  const sportLabels = { fulbito: '⚽ Fulbito', futbol: '🏟️ Fútbol', tenis: '🎾 Tenis', piscina: '🏊 Piscina' };
-
   // ---- Tabs ----
   const adminTabs = document.querySelectorAll('.admin-tab');
   const adminPanels = document.querySelectorAll('.admin-panel');
@@ -1680,7 +1773,7 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
     courtsAdminGrid.innerHTML = courts.map(function (c) {
       return '<div class="admin-item-card" data-id="' + c.id + '">' +
         '<div class="admin-item-media" style="background-image:url(\'' + escapeHtml(c.image) + '\')">' +
-        '<span class="item-tag">' + escapeHtml(sportLabels[c.sport] || c.sport) + '</span>' +
+        '<span class="item-tag">' + escapeHtml(etiquetaDeporte(c.sport)) + '</span>' +
         '</div>' +
         '<div class="admin-item-body">' +
         '<h3>' + escapeHtml(c.name) + '</h3>' +
@@ -1744,16 +1837,23 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
   const formPanel = document.getElementById('form-panel');
   const formPanelInner = document.getElementById('form-panel-inner');
 
-  function openCourtForm(existing) {
+  async function openCourtForm(existing) {
+    let deportes;
+    try {
+      deportes = await cargarCatalogoDesdeAPI('deportes');
+      if (!deportes.length) throw new Error('El catálogo de deportes está vacío.');
+    } catch (error) {
+      console.error('Error al cargar deportes para el formulario:', error);
+      alert('No se pudo cargar el catálogo de deportes. Intenta nuevamente.');
+      return;
+    }
     const c = existing || { sport: 'fulbito', name: '', desc: '', location: '', price: '', capacity: '', image: '', status: 'disponible' };
     formPanelInner.innerHTML =
       '<h2>' + (existing ? 'Editar cancha' : 'Agregar cancha') + '</h2>' +
       '<form id="item-form">' +
       '<div class="field"><label>Nombre</label><input type="text" id="f-name" value="' + escapeHtml(c.name) + '" required></div>' +
-      '<div class="field"><label>Deporte</label><select id="f-sport">' +
-      ['fulbito', 'futbol', 'tenis', 'piscina'].map(function (s) {
-        return '<option value="' + s + '"' + (c.sport === s ? ' selected' : '') + '>' + (sportLabels[s] || s) + '</option>';
-      }).join('') +
+      '<div class="field"><label>Deporte</label><select id="f-sport" required>' +
+      window.SportCourtCatalogosUI.crearOpciones(deportes, c.sport, etiquetaDeporte) +
       '</select></div>' +
       '<div class="field"><label>Ubicación</label><input type="text" id="f-location" value="' + escapeHtml(c.location || '') + '" required></div>' +
       '<div class="field"><label>Descripción</label><input type="text" id="f-desc" value="' + escapeHtml(c.desc || '') + '"></div>' +
@@ -1849,14 +1949,25 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
     });
   }
 
-  function openClassForm(existing) {
+  async function openClassForm(existing) {
+    let nivelesClase;
+    try {
+      nivelesClase = await cargarCatalogoDesdeAPI('niveles-clase');
+      if (!nivelesClase.length) throw new Error('El catálogo de niveles de clase está vacío.');
+    } catch (error) {
+      console.error('Error al cargar niveles para el formulario:', error);
+      alert('No se pudo cargar el catálogo de niveles de clase. Intenta nuevamente.');
+      return;
+    }
     const k = existing || { icon: '⚽', name: '', level: '', schedule: '', professor: '', price: '', slots: '' };
     formPanelInner.innerHTML =
       '<h2>' + (existing ? 'Editar clase' : 'Agregar clase') + '</h2>' +
       '<form id="item-form">' +
       '<div class="field"><label>Nombre</label><input type="text" id="f-name" value="' + escapeHtml(k.name) + '" required></div>' +
       '<div class="field"><label>Emoji / ícono</label><input type="text" id="f-icon" value="' + escapeHtml(k.icon) + '"></div>' +
-      '<div class="field"><label>Nivel / edades</label><input type="text" id="f-level" value="' + escapeHtml(k.level) + '"></div>' +
+      '<div class="field"><label>Nivel / edades</label><select id="f-level" required>' +
+      window.SportCourtCatalogosUI.crearOpciones(nivelesClase, k.level) +
+      '</select></div>' +
       '<div class="field"><label>Horario</label><input type="text" id="f-schedule" value="' + escapeHtml(k.schedule) + '"></div>' +
       '<div class="field"><label>Profesor</label><input type="text" id="f-professor" value="' + escapeHtml(k.professor) + '"></div>' +
       '<div class="field"><label>Precio mensual (S/)</label><input type="number" id="f-price" value="' + k.price + '" required></div>' +
@@ -1933,13 +2044,20 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
   // ---- Usuarios (MySQL vía /api/usuarios) ----
   let users = [];
   const usersTableBody = document.getElementById('admin-users-body');
+  let userSearchRequest = 0;
 
   async function cargarUsuariosAdmin() {
+    const requestId = ++userSearchRequest;
     try {
-      const respuesta = await fetch(API_URL + '/usuarios', { credentials: 'include' });
+      const busqueda = document.getElementById('admin-user-search').value.trim();
+      const consulta = busqueda ? '?q=' + encodeURIComponent(busqueda) : '';
+      const respuesta = await fetch(API_URL + '/usuarios' + consulta, { credentials: 'include' });
       if (!respuesta.ok) throw new Error('Error HTTP: ' + respuesta.status);
-      users = asArray(await respuesta.json(), 'GET /usuarios (panel usuarios)');
+      const resultado = asArray(await respuesta.json(), 'GET /usuarios (panel usuarios)');
+      if (requestId !== userSearchRequest) return;
+      users = resultado;
     } catch (error) {
+      if (requestId !== userSearchRequest) return;
       console.error('Error al cargar usuarios:', error);
       users = [];
     }
@@ -1948,10 +2066,15 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
 
   function renderUsers() {
     usersTableBody.innerHTML = users.map(function (u) {
+      const perfil = normalizarPerfilUI(u.rol);
+      const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ') || u.nombre || '';
       return '<tr data-id="' + u.id + '">' +
-        '<td>' + escapeHtml(u.nombre) + '</td>' +
+        '<td>' + escapeHtml(u.dni || '') + '</td>' +
+        '<td>' + escapeHtml(u.usuario || '') + '</td>' +
+        '<td>' + escapeHtml(nombre) + '</td>' +
         '<td>' + escapeHtml(u.email) + '</td>' +
-        '<td>' + escapeHtml(u.rol === 'admin' ? 'Administrador' : 'Usuario') + '</td>' +
+        '<td>' + escapeHtml(perfil === 'ADMIN' ? 'Administrador' : 'Cliente') + '</td>' +
+        '<td>' + escapeHtml(u.estado || 'ACTIVO') + '</td>' +
         '<td><button class="edit-item-btn" data-type="user" data-id="' + u.id + '">Editar</button></td>' +
         '</tr>';
     }).join('');
@@ -1959,15 +2082,32 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
 
   cargarUsuariosAdmin();
 
+  let userSearchTimer;
+  document.getElementById('admin-user-search').addEventListener('input', function () {
+    clearTimeout(userSearchTimer);
+    userSearchTimer = setTimeout(cargarUsuariosAdmin, 250);
+  });
+
   function openUserForm(existing) {
-    const u = existing || { nombre: '', email: '', rol: 'usuario' };
+    const u = existing || {
+      dni: '', nombres: '', apellidos: '', usuario: '', nombre: '',
+      email: '', rol: 'CLIENTE', estado: 'ACTIVO'
+    };
+    const perfil = normalizarPerfilUI(u.rol);
     formPanelInner.innerHTML =
       '<h2>' + (existing ? 'Editar usuario' : 'Agregar usuario') + '</h2>' +
       '<form id="item-form" novalidate>' +
-      '<div class="field"><label>Nombre</label><input type="text" id="f-nombre" value="' + escapeHtml(u.nombre) + '" required></div>' +
-      '<div class="field"><label>Rol</label><select id="f-rol">' +
-      '<option value="usuario"' + (u.rol !== 'admin' ? ' selected' : '') + '>Usuario</option>' +
-      '<option value="admin"' + (u.rol === 'admin' ? ' selected' : '') + '>Administrador</option>' +
+      '<div class="field"><label>DNI</label><input type="text" id="f-dni" inputmode="numeric" maxlength="8" value="' + escapeHtml(u.dni || '') + '" required></div>' +
+      '<div class="field"><label>Nombres</label><input type="text" id="f-nombres" maxlength="100" value="' + escapeHtml(u.nombres || '') + '" required></div>' +
+      '<div class="field"><label>Apellidos</label><input type="text" id="f-apellidos" maxlength="100" value="' + escapeHtml(u.apellidos || '') + '" required></div>' +
+      '<div class="field"><label>Nombre de usuario</label><input type="text" id="f-usuario" maxlength="50" value="' + escapeHtml(u.usuario || '') + '" required></div>' +
+      '<div class="field"><label>Perfil</label><select id="f-rol">' +
+      '<option value="CLIENTE"' + (perfil !== 'ADMIN' ? ' selected' : '') + '>Cliente</option>' +
+      '<option value="ADMIN"' + (perfil === 'ADMIN' ? ' selected' : '') + '>Administrador</option>' +
+      '</select></div>' +
+      '<div class="field"><label>Estado</label><select id="f-estado">' +
+      '<option value="ACTIVO"' + ((u.estado || 'ACTIVO').toUpperCase() === 'ACTIVO' ? ' selected' : '') + '>Activo</option>' +
+      '<option value="INACTIVO"' + ((u.estado || '').toUpperCase() === 'INACTIVO' ? ' selected' : '') + '>Inactivo</option>' +
       '</select></div>' +
       '<div class="field"><label>Correo</label><input type="email" id="f-email" value="' + escapeHtml(u.email) + '" required>' +
       '<p id="f-email-error" style="color:#dc2626;font-size:0.8rem;margin-top:0.25rem;"></p></div>' +
@@ -1999,14 +2139,23 @@ if (document.body.dataset.page === 'admin' && getRole() === 'admin') {
       e.preventDefault();
 
       const data = {
-        nombre: document.getElementById('f-nombre').value.trim(),
+        dni: document.getElementById('f-dni').value.trim(),
+        nombres: document.getElementById('f-nombres').value.trim(),
+        apellidos: document.getElementById('f-apellidos').value.trim(),
+        usuario: document.getElementById('f-usuario').value.trim(),
+        nombre: document.getElementById('f-nombres').value.trim() + ' ' + document.getElementById('f-apellidos').value.trim(),
         email: emailInput.value.trim(),
         rol: rolSelect.value,
+        estado: document.getElementById('f-estado').value,
         password: document.getElementById('f-password').value
       };
 
-      if (!data.nombre) {
-        alert('El nombre es requerido.');
+      if (!/^\d{8}$/.test(data.dni)) {
+        alert('El DNI debe tener ocho dígitos.');
+        return;
+      }
+      if (!data.nombres || !data.apellidos || !data.usuario) {
+        alert('Completa nombres, apellidos y nombre de usuario.');
         return;
       }
       const errorEmail = validarEmailSegunRol(data.email, data.rol);

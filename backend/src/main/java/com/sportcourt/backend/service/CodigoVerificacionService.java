@@ -75,6 +75,18 @@ public class CodigoVerificacionService {
      * @throws TooManyRequestsException si se supera el límite de envíos
      */
     public String generar(String email, CodigoVerificacion.Tipo tipo, String nombre, String passwordHash) {
+        return generar(email, tipo, nombre, null, null, null, null, passwordHash);
+        }
+
+        public String generarRegistro(String email, String dni, String nombres, String apellidos,
+            String usuario, String passwordHash) {
+            String nombreCompleto = UsuarioService.componerNombreCompleto(nombres, apellidos);
+        return generar(email, CodigoVerificacion.Tipo.REGISTRO, nombreCompleto,
+            dni, nombres, apellidos, usuario, passwordHash);
+        }
+
+        private String generar(String email, CodigoVerificacion.Tipo tipo, String nombre,
+            String dni, String nombres, String apellidos, String usuario, String passwordHash) {
         LocalDateTime ahora = LocalDateTime.now();
 
         codigoRepository.findFirstByEmailAndTipoOrderByCreadoEnDescIdDesc(email, tipo)
@@ -100,6 +112,10 @@ public class CodigoVerificacionService {
         registro.setTipo(tipo);
         registro.setCodigoHash(passwordEncoder.encode(codigo));
         registro.setNombre(nombre);
+        registro.setDni(dni);
+        registro.setNombres(nombres);
+        registro.setApellidos(apellidos);
+        registro.setUsuario(usuario);
         registro.setPasswordHash(passwordHash);
         registro.setIntentos(0);
         registro.setUsado(false);

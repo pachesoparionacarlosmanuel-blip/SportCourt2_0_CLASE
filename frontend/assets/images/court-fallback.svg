@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#285b43"/>
+      <stop offset="1" stop-color="#122e27"/>
+    </linearGradient>
+    <pattern id="stripes" width="180" height="500" patternUnits="userSpaceOnUse">
+      <rect width="90" height="500" fill="#ffffff" opacity=".035"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="500" fill="url(#field)"/>
+  <rect width="1200" height="500" fill="url(#stripes)"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity=".62" stroke-width="5">
+    <rect x="34" y="34" width="1132" height="432" rx="8"/>
+    <path d="M600 34v432M34 140h175v220H34m1132-220H991v220h175"/>
+    <circle cx="600" cy="250" r="92"/>
+  </g>
+</svg>

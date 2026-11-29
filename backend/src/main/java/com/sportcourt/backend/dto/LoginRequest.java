@@ -5,6 +5,7 @@ package com.sportcourt.backend.dto;
  */
 public class LoginRequest {
 
+    private String usuario;
     private String email;
     private String password;
 
@@ -15,6 +16,24 @@ public class LoginRequest {
     public LoginRequest(String email, String password) {
         this.email = email;
         this.password = password;
+    }
+
+    public LoginRequest(String usuario, String email, String password) {
+        this.usuario = usuario;
+        this.email = email;
+        this.password = password;
+    }
+
+    public String getUsuario() {
+        return usuario;
+    }
+
+    public void setUsuario(String usuario) {
+        this.usuario = usuario;
+    }
+
+    public String getIdentificador() {
+        return usuario == null || usuario.isBlank() ? email : usuario;
     }
 
     // Getters y Setters

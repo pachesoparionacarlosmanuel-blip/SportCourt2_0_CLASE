@@ -82,14 +82,21 @@
     <section class="admin-panel" id="panel-usuarios">
       <div class="admin-toolbar">
         <h2>Todos los usuarios</h2>
+        <div class="search-box" style="margin-top:0;max-width:320px;flex:1;">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="admin-user-search" placeholder="Buscar DNI, nombre, correo o perfil" aria-label="Buscar usuarios">
+        </div>
         <button class="add-btn" id="add-user-btn">+ Agregar usuario</button>
       </div>
       <table class="data-table">
         <thead>
           <tr>
+            <th>DNI</th>
+            <th>Usuario</th>
             <th>Nombre</th>
             <th>Correo</th>
-            <th>Rol</th>
+            <th>Perfil</th>
+            <th>Estado</th>
             <th></th>
           </tr>
         </thead>
@@ -103,6 +110,7 @@
     <div class="form-panel-inner" id="form-panel-inner"></div>
   </div>
 
+  <script src="assets/js/catalogos-ui.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

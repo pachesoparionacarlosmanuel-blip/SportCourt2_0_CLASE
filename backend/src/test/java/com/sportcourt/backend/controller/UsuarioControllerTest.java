@@ -10,6 +10,9 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.net.http.HttpResponse;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -68,7 +71,7 @@ class UsuarioControllerTest extends AbstractControllerTest {
             if (nodo.get("id").asInt() == admin.getId()) {
                 contieneAdmin = true;
                 assertEquals(adminEmail, nodo.get("email").asText());
-                assertEquals("admin", nodo.get("rol").asText());
+                assertEquals("ADMIN", nodo.get("rol").asText());
             }
         }
         assertTrue(contieneAdmin);
@@ -103,5 +106,114 @@ class UsuarioControllerTest extends AbstractControllerTest {
         assertEquals(404, response.statusCode());
         JsonNode body = json(response);
         assertEquals("Not Found", body.get("error").asText());
+    }
+
+    @Test
+    @DisplayName("GET /api/usuarios?q= busca por email y devuelve solo coincidencias")
+    void buscarUsuariosComoAdmin() throws Exception {
+        String adminEmail = uniqueEmail("usuarios-admin-search");
+        crearUsuario(adminEmail, "AdminPass123", "admin");
+        String objetivoEmail = uniqueEmail("buscar-objetivo");
+        Usuario objetivo = crearUsuario(objetivoEmail, "UserPass123", "usuario");
+        crearUsuario(uniqueEmail("otro-usuario"), "UserPass123", "usuario");
+        Session session = login(adminEmail, "AdminPass123");
+        String termino = URLEncoder.encode("buscar-objetivo", StandardCharsets.UTF_8);
+
+        HttpResponse<String> response = get(session, "/api/usuarios?q=" + termino);
+
+        assertEquals(200, response.statusCode());
+        JsonNode body = json(response);
+        assertEquals(1, body.size());
+        assertEquals(objetivo.getId(), body.get(0).get("id").asInt());
+        assertEquals("ACTIVO", body.get(0).get("estado").asText());
+    }
+
+    @Test
+    @DisplayName("POST y PUT /api/usuarios son rechazados para usuarios no administradores")
+    void operacionesDeEscrituraRechazadasParaNoAdmin() throws Exception {
+        String userEmail = uniqueEmail("usuarios-escritura-user");
+        crearUsuario(userEmail, "UserPass123", "usuario");
+        Session session = login(userEmail, "UserPass123");
+        Map<String, Object> dto = Map.of(
+                "dni", "12345678",
+                "nombres", "Usuario",
+                "apellidos", "Prueba",
+                "usuario", "usuario-prueba",
+                "nombre", "Usuario Prueba",
+                "email", "usuario.prueba@example.com",
+                "rol", "CLIENTE",
+                "estado", "ACTIVO",
+                "password", "UserPass123");
+
+        HttpResponse<String> createResponse = mutate(session, "POST", "/api/usuarios", dto);
+        HttpResponse<String> updateResponse = mutate(session, "PUT", "/api/usuarios/1", dto);
+
+        assertEquals(403, createResponse.statusCode());
+        assertEquals(403, updateResponse.statusCode());
+    }
+
+    @Test
+    @DisplayName("ADMIN puede dar de baja y reactivar un usuario sin eliminarlo")
+    void bajaLogicaYReactivacionComoAdmin() throws Exception {
+        String adminEmail = uniqueEmail("usuarios-admin-estado");
+        crearUsuario(adminEmail, "AdminPass123", "admin");
+        Usuario objetivo = crearUsuario(uniqueEmail("usuarios-estado-objetivo"), "UserPass123", "usuario");
+        Session session = login(adminEmail, "AdminPass123");
+
+        HttpResponse<String> baja = mutate(session, "PUT", "/api/usuarios/" + objetivo.getId(),
+                usuarioDto(objetivo, "INACTIVO"));
+        assertEquals(200, baja.statusCode(), baja.body());
+        assertEquals("INACTIVO", usuarioRepository.findById(objetivo.getId()).orElseThrow().getEstado());
+
+        HttpResponse<String> reactivacion = mutate(session, "PUT", "/api/usuarios/" + objetivo.getId(),
+                usuarioDto(objetivo, "ACTIVO"));
+        assertEquals(200, reactivacion.statusCode(), reactivacion.body());
+        assertEquals("ACTIVO", usuarioRepository.findById(objetivo.getId()).orElseThrow().getEstado());
+    }
+
+    @Test
+    @DisplayName("No se puede dar de baja al último administrador activo")
+    void noPermiteBajaDelUltimoAdministradorActivo() throws Exception {
+        usuarioRepository.findAll().stream()
+                .filter(usuario -> "ADMIN".equalsIgnoreCase(usuario.getRol()))
+                .forEach(usuario -> {
+                    usuario.setEstado("INACTIVO");
+                    usuarioRepository.save(usuario);
+                });
+        String adminEmail = "CarlosPacheco_Administrador@sportcourt.com.pe";
+        Usuario admin = crearUsuario(adminEmail, "AdminPass123", "admin");
+        Session session = login(adminEmail, "AdminPass123");
+
+        HttpResponse<String> response = mutate(session, "PUT", "/api/usuarios/" + admin.getId(),
+                usuarioDto(admin, "INACTIVO"));
+
+        assertEquals(409, response.statusCode());
+        assertEquals("ACTIVO", usuarioRepository.findById(admin.getId()).orElseThrow().getEstado());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/usuarios/{id} no existe y no elimina físicamente usuarios")
+    void noExisteEliminacionFisicaDeUsuarios() throws Exception {
+        String adminEmail = uniqueEmail("usuarios-admin-no-delete");
+        crearUsuario(adminEmail, "AdminPass123", "admin");
+        Usuario objetivo = crearUsuario(uniqueEmail("usuarios-no-delete"), "UserPass123", "usuario");
+        Session session = login(adminEmail, "AdminPass123");
+
+        HttpResponse<String> response = mutate(session, "DELETE", "/api/usuarios/" + objetivo.getId(), null);
+
+        assertEquals(405, response.statusCode());
+        assertTrue(usuarioRepository.existsById(objetivo.getId()));
+    }
+
+    private Map<String, Object> usuarioDto(Usuario usuario, String estado) {
+        return Map.of(
+                "dni", usuario.getDni(),
+                "nombres", usuario.getNombres(),
+                "apellidos", usuario.getApellidos(),
+                "usuario", usuario.getUsuario(),
+                "nombre", usuario.getNombre(),
+                "email", usuario.getEmail(),
+                "rol", usuario.getRol(),
+                "estado", estado);
     }
 }

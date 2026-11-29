@@ -70,25 +70,29 @@ public class RegistroService {
 
     public void solicitarCodigo(SolicitudRegistroRequest solicitud) {
         String email = normalizarEmail(solicitud.getEmail());
-        String nombre = solicitud.getNombre().trim();
+        String dni = UsuarioService.normalizarDni(solicitud.getDni());
+        String nombres = solicitud.getNombres().trim();
+        String apellidos = solicitud.getApellidos().trim();
+        String nombreCompleto = UsuarioService.componerNombreCompleto(nombres, apellidos);
+        String usuario = UsuarioService.normalizarUsuario(solicitud.getUsuario());
 
         // Solo formato de usuario: rechaza también el dominio de administradores.
-        usuarioService.validarEmailSegunRol(email, UsuarioService.ROL_USUARIO);
+        usuarioService.validarEmailSegunRol(email, UsuarioService.ROL_CLIENTE);
         validarPasswords(solicitud.getPassword(), solicitud.getConfirmarPassword());
 
-        if (usuarioRepository.findByEmail(email).isPresent()) {
+        if (usuarioRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessException("Ya existe una cuenta registrada con ese correo");
         }
 
-        String codigo = codigoService.generar(
-                email,
-                CodigoVerificacion.Tipo.REGISTRO,
-                nombre,
-                passwordEncoder.encode(solicitud.getPassword()));
+        usuarioService.validarIdentidadParaRegistro(dni, usuario);
+
+        String codigo = codigoService.generarRegistro(email, dni, nombres, apellidos, usuario,
+            passwordEncoder.encode(solicitud.getPassword()));
 
         // Si el envío falla (ServicioCorreoException) la transacción se
         // revierte y el código no queda guardado.
-        emailService.enviarCodigoRegistro(email, nombre, codigo, codigoService.getExpiracionMinutos());
+        emailService.enviarCodigoRegistro(email, nombreCompleto, codigo,
+            codigoService.getExpiracionMinutos());
     }
 
     /**
@@ -103,18 +107,27 @@ public class RegistroService {
                 email, CodigoVerificacion.Tipo.REGISTRO, solicitud.getCodigo());
 
         // Se vuelve a comprobar: la cuenta pudo crearse mientras tanto.
-        if (usuarioRepository.findByEmail(email).isPresent()) {
+        if (usuarioRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessException("Ya existe una cuenta registrada con ese correo");
+        }
+
+        if (pendiente.getDni() != null && pendiente.getUsuario() != null) {
+            usuarioService.validarIdentidadParaRegistro(pendiente.getDni(), pendiente.getUsuario());
         }
 
         Usuario usuario = new Usuario();
         usuario.setNombre(pendiente.getNombre());
+        usuario.setDni(pendiente.getDni());
+        usuario.setNombres(pendiente.getNombres());
+        usuario.setApellidos(pendiente.getApellidos());
+        usuario.setUsuario(pendiente.getUsuario());
         usuario.setEmail(email);
         usuario.setPassword(pendiente.getPasswordHash());
-        usuario.setRol(UsuarioService.ROL_USUARIO);
+        usuario.setRol(UsuarioService.ROL_CLIENTE);
+        usuario.setEstado(UsuarioService.ESTADO_ACTIVO);
 
         Usuario guardado = usuarioRepository.save(usuario);
 
-        return new UsuarioDTO(guardado.getId(), guardado.getNombre(), guardado.getEmail(), guardado.getRol());
+        return usuarioService.obtenerUsuarioDTO(guardado.getId());
     }
 }
