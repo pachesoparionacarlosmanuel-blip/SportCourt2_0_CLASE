@@ -6,7 +6,7 @@ crean bases de datos nuevas y ningún cambio destructivo se hace sin autorizaci�
 
 ## 1. Requisitos del servidor
 
-- Java 21 (JRE es suficiente para ejecutar el `.jar`)
+- Java 25 (JRE es suficiente para ejecutar el `.jar`)
 - MySQL 8+ accesible desde el servidor del backend
 - Node.js 20+ (solo en la máquina donde se compile el CSS, no hace falta en producción)
 - Un servidor de archivos estáticos para el frontend (Nginx, Apache, o cualquier hosting estático)
@@ -16,6 +16,18 @@ crean bases de datos nuevas y ningún cambio destructivo se hace sin autorizaci�
 El backend corre con `spring.jpa.hibernate.ddl-auto=none`: **nunca crea ni modifica tablas
 automáticamente**. La base de datos `sportcourt_clase` debe existir de antemano con la
 estructura esperada.
+
+Para actualizar la base existente al contrato de usuarios del Tercer Avance, sigue
+el orden y las verificaciones de [Fase 1: estabilización de usuarios](FASE1_ESTABILIZACION_USUARIOS.md).
+No ejecutes `schema.sql` sobre una base de producción como si fuera una migración.
+
+La Fase 2 agrega los catálogos de deportes y niveles/edades de clases mediante
+`backend/src/main/resources/sql/migrate_catalogos_deporte_clase.sql`. Es una migración
+independiente, no la ejecuta Hibernate: revisa y aplica el archivo en la base existente
+con el procedimiento autorizado para el entorno. La migración conserva los valores que
+ya estén usados en `cancha.tipo` y `clase.nivel`; esta tarea no la ejecuta contra Aiven.
+Después de aplicarla, verifica `GET /api/catalogos/deportes` y
+`GET /api/catalogos/niveles-clase`.
 
 Referencia del esquema, derivado directamente de las entidades JPA en
 `backend/src/main/java/com/sportcourt/backend/model/` (no es un script para ejecutar
@@ -86,6 +98,75 @@ entorno donde corra el `.jar` (systemd, Docker, panel del hosting, etc.):
 | `DB_USERNAME` | usuario de MySQL con acceso solo a `sportcourt_clase` |
 | `DB_PASSWORD` | contraseña real (nunca la del `.env.example`) |
 | `SERVER_PORT` | puerto interno del backend (por defecto `8080`) |
+
+### Bootstrap temporal del primer administrador
+
+El bootstrap está desactivado por defecto. Solo intenta crear el administrador
+cuando `SPORTCOURT_BOOTSTRAP_ADMIN_ENABLED=true` y la tabla `usuarios` está vacía.
+El servicio valida los seis datos obligatorios, aplica las reglas existentes de
+ADMIN/DNI/usuario/nombres y guarda la contraseña con el `PasswordEncoder` BCrypt
+de la aplicación. El correo debe tener el formato
+`PrimerNombrePrimerApellido_Administrador@sportcourt.com.pe`. La contraseña
+debe tener entre 8 caracteres y 72 bytes UTF-8. Si ya hay cualquier usuario,
+no crea otra cuenta.
+
+Para ejecutarlo temporalmente en PowerShell desde la raíz del proyecto:
+
+```powershell
+Set-Location .\backend
+$env:SPORTCOURT_BOOTSTRAP_ADMIN_ENABLED = 'true'
+$env:ADMIN_BOOTSTRAP_EMAIL = Read-Host 'Correo ADMIN (formato PrimerNombrePrimerApellido_Administrador@sportcourt.com.pe)'
+$env:ADMIN_BOOTSTRAP_DNI = Read-Host 'DNI de 8 dígitos'
+$env:ADMIN_BOOTSTRAP_NOMBRES = Read-Host 'Nombres'
+$env:ADMIN_BOOTSTRAP_APELLIDOS = Read-Host 'Apellidos'
+$env:ADMIN_BOOTSTRAP_USUARIO = Read-Host 'Nombre de usuario'
+
+$securePassword = Read-Host 'Contraseña ADMIN (mínimo 8 caracteres)' -AsSecureString
+$passwordPointer = [IntPtr]::Zero
+try {
+    $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+    $env:ADMIN_BOOTSTRAP_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
+}
+finally {
+    if ($passwordPointer -ne [IntPtr]::Zero) {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+    }
+    $securePassword.Dispose()
+}
+
+$bootstrapVariables = @(
+    'SPORTCOURT_BOOTSTRAP_ADMIN_ENABLED',
+    'ADMIN_BOOTSTRAP_EMAIL',
+    'ADMIN_BOOTSTRAP_PASSWORD',
+    'ADMIN_BOOTSTRAP_DNI',
+    'ADMIN_BOOTSTRAP_NOMBRES',
+    'ADMIN_BOOTSTRAP_APELLIDOS',
+    'ADMIN_BOOTSTRAP_USUARIO'
+)
+try {
+    .\mvnw.cmd spring-boot:run
+}
+finally {
+    foreach ($variable in $bootstrapVariables) {
+        Remove-Item "Env:\$variable" -ErrorAction SilentlyContinue
+    }
+    Remove-Variable passwordPointer, securePassword -ErrorAction SilentlyContinue
+}
+```
+
+Cuando el log indique que el bootstrap terminó, detén el backend con `Ctrl+C`.
+El bloque `finally` elimina las variables de esa sesión de PowerShell incluso si
+el backend falla o se detiene. Después inicia el backend normalmente, sin definir
+ninguna de ellas:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+El segundo inicio deja el mecanismo desactivado. No mantengas el backend activo
+con las variables de bootstrap configuradas en una sesión que se reutilizará.
+No compartas ni registres los valores introducidos; el backend nunca imprime la
+contraseña ni su hash.
 
 ## 4. Build y ejecución del backend
 

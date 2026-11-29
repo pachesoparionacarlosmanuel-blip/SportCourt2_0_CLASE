@@ -33,9 +33,10 @@ public class UsuarioController {
      * Obtener todos los usuarios sin exponer contraseñas.
      */
     @GetMapping("/usuarios")
-    public ResponseEntity<List<UsuarioDTO>> listarUsuarios() {
+    public ResponseEntity<List<UsuarioDTO>> listarUsuarios(
+            @RequestParam(required = false) String q) {
 
-        List<UsuarioDTO> usuarios = usuarioService.listarUsuariosDTO();
+        List<UsuarioDTO> usuarios = usuarioService.buscarUsuariosDTO(q);
 
         return ResponseEntity.ok(usuarios);
     }

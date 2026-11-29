@@ -2,7 +2,9 @@ package com.sportcourt.backend.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sportcourt.backend.model.Clase;
+import com.sportcourt.backend.model.CatalogoNivelClase;
 import com.sportcourt.backend.repository.ClaseRepository;
+import com.sportcourt.backend.repository.CatalogoNivelClaseRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,10 +33,16 @@ class ClaseControllerTest extends AbstractControllerTest {
     @Autowired
     private ClaseRepository claseRepository;
 
+    @Autowired
+    private CatalogoNivelClaseRepository catalogoNivelClaseRepository;
+
     private Clase claseSeed;
 
     @BeforeEach
     void seedClase() {
+        seedNivel("principiante");
+        seedNivel("intermedio");
+        seedNivel("avanzado");
         Clase clase = new Clase();
         clase.setName("Yoga básico");
         clase.setIcon("🧘");
@@ -44,6 +52,14 @@ class ClaseControllerTest extends AbstractControllerTest {
         clase.setPrice(20.0);
         clase.setSlots(5);
         claseSeed = claseRepository.save(clase);
+    }
+
+    private void seedNivel(String valor) {
+        if (catalogoNivelClaseRepository.findByValorIgnoreCase(valor).isEmpty()) {
+            CatalogoNivelClase catalogo = new CatalogoNivelClase();
+            catalogo.setValor(valor);
+            catalogoNivelClaseRepository.save(catalogo);
+        }
     }
 
     @Test
@@ -106,6 +122,22 @@ class ClaseControllerTest extends AbstractControllerTest {
         JsonNode body = json(response);
         assertEquals("Spinning", body.get("name").asText());
         assertTrue(body.get("id").asInt() > 0);
+    }
+
+    @Test
+    @DisplayName("POST /api/clases rechaza un nivel inexistente en el catálogo")
+    void crearClaseConNivelInexistenteDevuelve409() throws Exception {
+        String email = uniqueEmail("clase-catalogo-admin");
+        crearUsuario(email, "AdminPass123", "admin");
+        Session session = login(email, "AdminPass123");
+        Map<String, Object> dto = Map.of(
+                "name", "Spinning", "icon", "🚴", "level", "galáctico",
+                "schedule", "Martes 19:00", "professor", "Carlos Ruiz", "price", 25.0, "slots", 10);
+
+        HttpResponse<String> response = mutate(session, "POST", "/api/clases", dto);
+
+        assertEquals(409, response.statusCode());
+        assertTrue(json(response).get("message").asText().contains("catálogo"));
     }
 
     @Test

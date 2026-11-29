@@ -25,10 +25,17 @@ public class AuthService {
      * @param password Contraseña sin encriptar
      * @return Usuario si la autenticación es exitosa, null si falla
      */
-    public Usuario authenticate(String email, String password) {
-        return usuarioRepository
-            .findByEmail(email)
-            .filter(usuario -> passwordEncoder.matches(password, usuario.getPassword()))
-            .orElse(null);
+    public Usuario authenticate(String identificador, String password) {
+        if (identificador == null || password == null) {
+            return null;
+        }
+
+        String normalizado = identificador.trim().toLowerCase(java.util.Locale.ROOT);
+        return usuarioRepository.findByUsuarioIgnoreCase(normalizado)
+                .or(() -> usuarioRepository.findByEmailIgnoreCase(normalizado))
+                .filter(usuario -> usuario.getEstado() == null
+                        || "ACTIVO".equalsIgnoreCase(usuario.getEstado()))
+                .filter(usuario -> passwordEncoder.matches(password, usuario.getPassword()))
+                .orElse(null);
     }
 }

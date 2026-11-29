@@ -27,6 +27,9 @@ public class CanchaServiceTest {
     @Mock
     private CanchaRepository canchaRepository;
 
+    @Mock
+    private CatalogoService catalogoService;
+
     @InjectMocks
     private CanchaService canchaService;
 

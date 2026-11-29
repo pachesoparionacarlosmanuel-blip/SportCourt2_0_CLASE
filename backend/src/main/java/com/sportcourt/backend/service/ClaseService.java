@@ -19,9 +19,11 @@ import java.util.List;
 public class ClaseService {
 
     private final ClaseRepository claseRepository;
+    private final CatalogoService catalogoService;
 
-    public ClaseService(ClaseRepository claseRepository) {
+    public ClaseService(ClaseRepository claseRepository, CatalogoService catalogoService) {
         this.claseRepository = claseRepository;
+        this.catalogoService = catalogoService;
     }
 
     /**
@@ -61,6 +63,7 @@ public class ClaseService {
      * @return Clase creada
      */
     public Clase crearClase(ClaseDTO claseDTO) {
+        catalogoService.validarNivelClase(claseDTO.getLevel());
         Clase clase = new Clase();
         clase.setName(claseDTO.getName());
         clase.setIcon(claseDTO.getIcon());
@@ -81,6 +84,7 @@ public class ClaseService {
      * @throws ResourceNotFoundException si no existe
      */
     public Clase actualizarClase(Integer id, ClaseDTO claseDTO) {
+        catalogoService.validarNivelClase(claseDTO.getLevel());
         Clase clase = obtenerClase(id);
 
         clase.setName(claseDTO.getName());

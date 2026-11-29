@@ -2,6 +2,8 @@ package com.sportcourt.backend.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sportcourt.backend.model.Cancha;
+import com.sportcourt.backend.model.CatalogoDeporte;
+import com.sportcourt.backend.repository.CatalogoDeporteRepository;
 import com.sportcourt.backend.repository.CanchaRepository;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,10 +34,15 @@ class CanchaControllerTest extends AbstractControllerTest {
     @Autowired
     private CanchaRepository canchaRepository;
 
+    @Autowired
+    private CatalogoDeporteRepository catalogoDeporteRepository;
+
     private Cancha canchaSeed;
 
     @BeforeEach
     void seedCancha() {
+        seedDeporte("Fútbol");
+        seedDeporte("Vóley");
         Cancha cancha = new Cancha();
         cancha.setSport("Fútbol");
         cancha.setName("Cancha Central");
@@ -45,6 +52,14 @@ class CanchaControllerTest extends AbstractControllerTest {
         cancha.setDescription("Cancha de fútbol con piso sintético");
         cancha.setCapacity(4);
         canchaSeed = canchaRepository.save(cancha);
+    }
+
+    private void seedDeporte(String valor) {
+        if (catalogoDeporteRepository.findByValorIgnoreCase(valor).isEmpty()) {
+            CatalogoDeporte catalogo = new CatalogoDeporte();
+            catalogo.setValor(valor);
+            catalogoDeporteRepository.save(catalogo);
+        }
     }
 
     @Test
@@ -110,6 +125,22 @@ class CanchaControllerTest extends AbstractControllerTest {
         assertEquals("Cancha Nueva", body.get("name").asText());
         assertEquals("Vóley", body.get("sport").asText());
         assertTrue(body.get("id").asInt() > 0);
+    }
+
+    @Test
+    @DisplayName("POST /api/canchas rechaza un deporte inexistente en el catálogo")
+    void crearCanchaConDeporteInexistenteDevuelve409() throws Exception {
+        String email = uniqueEmail("cancha-catalogo-admin");
+        crearUsuario(email, "AdminPass123", "admin");
+        Session session = login(email, "AdminPass123");
+        Map<String, Object> dto = Map.of(
+                "sport", "Cricket", "name", "Cancha Nueva", "location", "Zona B",
+                "price", 30.0, "status", "disponible", "description", "Cancha", "capacity", 6);
+
+        HttpResponse<String> response = mutate(session, "POST", "/api/canchas", dto);
+
+        assertEquals(409, response.statusCode());
+        assertTrue(json(response).get("message").asText().contains("catálogo"));
     }
 
     @Test

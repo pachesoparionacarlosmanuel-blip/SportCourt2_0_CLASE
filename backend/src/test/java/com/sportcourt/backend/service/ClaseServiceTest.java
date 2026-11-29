@@ -27,6 +27,9 @@ public class ClaseServiceTest {
     @Mock
     private ClaseRepository claseRepository;
 
+    @Mock
+    private CatalogoService catalogoService;
+
     @InjectMocks
     private ClaseService claseService;
 

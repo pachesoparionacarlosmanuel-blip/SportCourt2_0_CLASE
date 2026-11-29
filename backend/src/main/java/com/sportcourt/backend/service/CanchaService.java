@@ -19,9 +19,11 @@ import java.util.List;
 public class CanchaService {
 
     private final CanchaRepository canchaRepository;
+    private final CatalogoService catalogoService;
 
-    public CanchaService(CanchaRepository canchaRepository) {
+    public CanchaService(CanchaRepository canchaRepository, CatalogoService catalogoService) {
         this.canchaRepository = canchaRepository;
+        this.catalogoService = catalogoService;
     }
 
     /**
@@ -61,6 +63,7 @@ public class CanchaService {
      * @return Cancha creada
      */
     public Cancha crearCancha(CanchaDTO canchaDTO) {
+        catalogoService.validarDeporte(canchaDTO.getSport());
         Cancha cancha = new Cancha();
         cancha.setSport(canchaDTO.getSport());
         cancha.setName(canchaDTO.getName());
@@ -82,6 +85,7 @@ public class CanchaService {
      * @throws ResourceNotFoundException si no existe
      */
     public Cancha actualizarCancha(Integer id, CanchaDTO canchaDTO) {
+        catalogoService.validarDeporte(canchaDTO.getSport());
         Cancha cancha = obtenerCancha(id);
 
         cancha.setSport(canchaDTO.getSport());

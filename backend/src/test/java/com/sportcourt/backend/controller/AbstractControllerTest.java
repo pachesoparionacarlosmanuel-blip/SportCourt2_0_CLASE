@@ -78,6 +78,10 @@ abstract class AbstractControllerTest {
         Usuario usuario = new Usuario();
         usuario.setNombre("Test " + rol);
         usuario.setEmail(email);
+        usuario.setDni(String.format("%08d", Math.floorMod(UUID.randomUUID().hashCode(), 100_000_000)));
+        usuario.setNombres("Test");
+        usuario.setApellidos(rol);
+        usuario.setUsuario("test" + UUID.randomUUID().toString().replace("-", "").substring(0, 20));
         usuario.setPassword(passwordEncoder.encode(rawPassword));
         usuario.setRol(rol);
         return usuarioRepository.save(usuario);
@@ -98,6 +102,15 @@ abstract class AbstractControllerTest {
         String rawXsrfCookie = setCookieHeader.split(";", 2)[0];
         String xsrfValue = rawXsrfCookie.substring("XSRF-TOKEN=".length());
         return new String[] { rawXsrfCookie, xsrfValue };
+    }
+
+    /**
+     * Sesión anónima con solo la cookie/token CSRF, como la de un visitante
+     * que usa endpoints públicos que modifican datos (registro, recuperación).
+     */
+    protected Session sesionAnonima() throws Exception {
+        String[] csrf = obtenerCsrf();
+        return new Session(csrf[0], csrf[1]);
     }
 
     /**

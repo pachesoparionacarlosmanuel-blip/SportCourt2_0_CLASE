@@ -1,6 +1,7 @@
 package com.sportcourt.backend.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.sportcourt.backend.model.Usuario;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,17 @@ class LoginControllerTest extends AbstractControllerTest {
 
     private HttpResponse<String> postLogin(Session session, String email, String password) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of("email", email, "password", password));
+        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl() + "/api/login"))
+                .header("Content-Type", "application/json")
+                .header("Cookie", session.cookieHeader())
+                .header("X-XSRF-TOKEN", session.xsrfValue())
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> postLoginByUsuario(Session session, String usuario, String password) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of("usuario", usuario, "password", password));
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl() + "/api/login"))
                 .header("Content-Type", "application/json")
                 .header("Cookie", session.cookieHeader())
@@ -86,6 +98,33 @@ class LoginControllerTest extends AbstractControllerTest {
         assertEquals(401, body.get("status").asInt());
         assertEquals("Email o contraseña incorrectos", body.get("message").asText());
         assertEquals("/api/login", body.get("path").asText());
+    }
+
+    @Test
+    @DisplayName("Login por nombre de usuario devuelve el perfil canónico")
+    void loginPorNombreUsuario() throws Exception {
+        String email = uniqueEmail("login-usuario");
+        Usuario usuario = crearUsuario(email, "UserPass123", "usuario");
+        Session anonima = sesionAnonima();
+
+        HttpResponse<String> response = postLoginByUsuario(anonima, usuario.getUsuario(), "UserPass123");
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("CLIENTE", json(response).get("rol").asText());
+    }
+
+    @Test
+    @DisplayName("Una cuenta INACTIVO no puede iniciar sesión")
+    void cuentaInactivaNoPuedeIniciarSesion() throws Exception {
+        String email = uniqueEmail("login-inactivo");
+        Usuario usuario = crearUsuario(email, "UserPass123", "usuario");
+        usuario.setEstado("INACTIVO");
+        usuarioRepository.save(usuario);
+        Session anonima = sesionAnonima();
+
+        HttpResponse<String> response = postLoginByUsuario(anonima, usuario.getUsuario(), "UserPass123");
+
+        assertEquals(401, response.statusCode());
     }
 
     @Test
