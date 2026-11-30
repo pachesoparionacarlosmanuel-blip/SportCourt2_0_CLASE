@@ -78,6 +78,7 @@ public class ReservaServiceTest {
                 mockReserva.setHoraInicio(LocalTime.of(10, 0));
                 mockReserva.setHoraFin(LocalTime.of(11, 0));
                 mockReserva.setEstado("activa");
+                lenient().when(canchaService.obtenerCancha(1)).thenReturn(createMockCancha());
         }
 
         private void autenticarUsuario(Integer usuarioId, String email, String rol) {
@@ -1679,6 +1680,7 @@ public class ReservaServiceTest {
                 com.sportcourt.backend.model.Cancha cancha = new com.sportcourt.backend.model.Cancha();
                 cancha.setId(1);
                 cancha.setCapacity(1);
+                cancha.setStatus("disponible");
                 return cancha;
         }
 }

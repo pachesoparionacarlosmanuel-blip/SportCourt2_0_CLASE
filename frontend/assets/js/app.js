@@ -148,6 +148,126 @@ async function getCsrfTokenAsync() {
   return getCsrfToken();
 }
 
+async function abrirDialogoPagoYape(pagoId) {
+  const [pagoResponse, configResponse] = await Promise.all([
+    fetch(API_URL + '/pagos/' + encodeURIComponent(pagoId), { credentials: 'include' }),
+    fetch(API_URL + '/pagos/configuracion', { credentials: 'include' })
+  ]);
+  if (!pagoResponse.ok || !configResponse.ok) {
+    throw new Error('No se pudo cargar la información del pago.');
+  }
+  const pago = await pagoResponse.json();
+  const config = await configResponse.json();
+  const tieneTelefono = typeof config.numero === 'string' && config.numero.trim().length > 0;
+  const tieneMedioRecepcion = Boolean(config.qrDisponible) || tieneTelefono;
+  const modal = document.createElement('div');
+  modal.className = 'reservation-modal open';
+  modal.setAttribute('aria-hidden', 'false');
+  modal.innerHTML =
+    '<section class="reservation-modal-card" role="dialog" aria-modal="true" aria-labelledby="yape-payment-title">' +
+    '<button class="modal-close" type="button" aria-label="Cerrar">&times;</button>' +
+    '<div class="reservation-modal-header"><span class="modal-icon">💜</span><div><h2 id="yape-payment-title">Pago con Yape</h2>' +
+    '<p>' + escapeHtml(pago.concepto) + ' · Código ' + escapeHtml(pago.codigo) + '</p></div></div>' +
+    '<p><strong>Importe exacto: S/ ' + Number(pago.importe).toFixed(2) + '</strong></p>' +
+    '<p>Método de pago: <label><input type="radio" checked disabled> Yape</label></p>' +
+    '<div class="yape-instructions"><p>' + escapeHtml(config.instrucciones) + '</p>' +
+    (config.destinatario ? '<p>Destinatario Yape: <strong>' + escapeHtml(config.destinatario) + '</strong></p>' :
+      '<p class="reservation-feedback">El nombre oficial del destinatario Yape no está configurado. Verifícalo con el administrador antes de transferir.</p>') +
+    (tieneMedioRecepcion
+      ? (config.qrDisponible
+        ? '<p>Opción 1: escanea el QR oficial.</p><img class="yape-qr" alt="QR oficial de Yape">'
+        : '<p class="reservation-feedback">QR oficial no disponible' +
+          (config.mensajeQr ? ': ' + escapeHtml(config.mensajeQr) : '') +
+          '. Puedes utilizar el número de celular configurado.</p>') +
+        (tieneTelefono
+          ? '<p>' + (config.qrDisponible ? 'Opción 2: utiliza el número' : 'Opción: utiliza el número') +
+            ' de celular <strong>' + escapeHtml(config.numero) + '</strong>.</p>'
+          : '<p class="reservation-feedback">Número de celular no configurado; puedes escanear el QR oficial.</p>')
+      : '<p class="reservation-feedback" role="alert">No hay QR ni número de recepción configurados. No puedes continuar hasta que el administrador habilite al menos un medio de pago.</p>') +
+    '<p>Antes de transferir, verifica que el destinatario mostrado coincida en tu aplicación Yape.</p></div>' +
+    (pago.estado === 'PENDIENTE' || pago.estado === 'RECHAZADO'
+      ? (tieneMedioRecepcion
+        ? (pago.estado === 'RECHAZADO'
+          ? '<p>El comprobante anterior fue rechazado. Revisa la observación y vuelve a enviar tus datos.</p>' +
+            (pago.motivoRechazo ? '<p>Motivo: ' + escapeHtml(pago.motivoRechazo) + '</p>' : '') : '') +
+          '<form class="yape-proof-form"><div class="reservation-field"><label for="yape-operation-number">Número de operación</label>' +
+          '<input id="yape-operation-number" name="numeroOperacion" maxlength="80" required></div>' +
+          '<div class="reservation-field"><label for="yape-proof-file">Imagen del comprobante (PNG/JPEG, hasta 5 MB)</label>' +
+          '<input id="yape-proof-file" name="comprobante" type="file" accept="image/png,image/jpeg" required></div>' +
+          '<p class="reservation-feedback" role="alert"></p><button class="confirm-reservation-btn" type="submit">' +
+          (pago.estado === 'RECHAZADO' ? 'Reenviar comprobante para validación' : 'Enviar para validación') +
+          '</button></form>'
+        : '')
+      : '<p>Estado del pago: <strong>' + escapeHtml(pago.estado) + '</strong></p>') +
+    '<a class="button-secondary" href="comprobante.html?id=' + encodeURIComponent(pago.id) + '">Ver comprobante imprimible</a>' +
+    '<a class="button-secondary" href="reservas.html">Volver a mis operaciones</a>' +
+    '</section>';
+  document.body.appendChild(modal);
+  const close = function () { modal.remove(); };
+  modal.querySelector('.modal-close').addEventListener('click', close);
+  modal.addEventListener('click', function (event) { if (event.target === modal) close(); });
+
+  if (config.qrDisponible) {
+    const qrImage = modal.querySelector('.yape-qr');
+    const mostrarErrorQr = function () {
+      if (!qrImage || !qrImage.isConnected) return;
+      const message = document.createElement('p');
+      message.className = 'reservation-feedback';
+      message.textContent = 'No se pudo cargar el QR oficial. No transfieras hasta solicitar los datos al administrador.';
+      qrImage.replaceWith(message);
+    };
+    try {
+      const qrResponse = await fetch(API_URL + '/pagos/yape/qr', { credentials: 'include' });
+      if (!qrResponse.ok) throw new Error('No se pudo cargar el QR oficial.');
+      const qrBlob = await qrResponse.blob();
+      const reader = new FileReader();
+      reader.onload = function () {
+        if (qrImage && qrImage.isConnected) qrImage.src = reader.result;
+      };
+      reader.onerror = mostrarErrorQr;
+      reader.readAsDataURL(qrBlob);
+    } catch (error) {
+      mostrarErrorQr();
+    }
+  }
+
+  const form = modal.querySelector('.yape-proof-form');
+  if (form) {
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const submit = form.querySelector('[type="submit"]');
+      const feedback = form.querySelector('.reservation-feedback');
+      const body = new FormData(form);
+      submit.disabled = true;
+      try {
+        const csrf = await getCsrfTokenAsync();
+        if (!csrf) throw new Error('No se pudo obtener el token de seguridad.');
+        const response = await fetch(API_URL + '/pagos/' + encodeURIComponent(pago.id) + '/evidencia', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-XSRF-TOKEN': csrf },
+          body: body
+        });
+        if (!response.ok) {
+          feedback.textContent = await parseApiError(response, 'No se pudo enviar el comprobante.');
+          return;
+        }
+        const actualizado = await response.json();
+        form.remove();
+        const estado = document.createElement('p');
+        estado.textContent = 'Comprobante enviado. Estado: ' + actualizado.estado +
+          '. El envío de la imagen no confirma el pago.';
+        modal.querySelector('.yape-instructions').after(estado);
+      } catch (error) {
+        console.error('Error al enviar comprobante de Yape:', error);
+        feedback.textContent = error.message || 'No se pudo conectar con el servidor.';
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+}
+
 // ---------------------------------------------
 // Login: usa el perfil que valida el backend para redirigir.
 // ---------------------------------------------
@@ -978,11 +1098,21 @@ if (reservationForm) {
         return;
       }
 
-      await respuesta.json();
-      await cargarReservasDesdeAPI();
-
+      const reservaCreada = await respuesta.json();
       closeReservation();
-      alert('Reserva confirmada para ' + court.name + ' el ' + displayDate(dateKey) + ' a las ' + hour + '.');
+      try {
+        await cargarReservasDesdeAPI();
+        const pagoResponse = await fetch(API_URL + '/pagos/reserva/' + encodeURIComponent(reservaCreada.id), {
+          credentials: 'include'
+        });
+        if (!pagoResponse.ok) throw new Error('No se pudo cargar el pago.');
+        const pago = await pagoResponse.json();
+        await abrirDialogoPagoYape(pago.id);
+      } catch (paymentError) {
+        console.error('Reserva guardada; no se pudo abrir el flujo de pago:', paymentError);
+        alert('La reserva se registró. No se pudo abrir el pago ahora; consulta Mis Reservas para continuar.');
+        window.location.href = 'reservas.html';
+      }
 
     } catch (error) {
       console.error('Error al guardar la reserva en el backend:', error);
@@ -996,6 +1126,12 @@ if (reservationForm) {
 // ---------------------------------------------
 const reservasList = document.getElementById('reservas-list');
 if (reservasList) {
+  let pagosUsuario = [];
+  async function cargarPagosUsuario() {
+    const response = await fetch(API_URL + '/pagos', { credentials: 'include' });
+    if (!response.ok) throw new Error('No se pudieron cargar los pagos.');
+    pagosUsuario = asArray(await response.json(), 'GET /pagos');
+  }
   const editReservationModal = document.createElement('div');
   editReservationModal.className = 'reservation-modal';
   editReservationModal.setAttribute('aria-hidden', 'true');
@@ -1130,7 +1266,9 @@ if (reservasList) {
     });
     const filtered = filter === 'todas' ? all : all.filter(function (r) { return r.status === filter; });
     reservasList.innerHTML = filtered.length ? filtered.map(function (r) {
-      const statusLabel = r.status === 'confirmada' ? 'Confirmada' : r.status === 'pendiente' ? 'Pendiente' : 'Cancelada';
+      const payment = pagosUsuario.find(function (p) { return Number(p.reservaId) === Number(r.id); });
+      const statusLabels = { confirmada: 'Confirmada', pendiente: 'Pendiente', cancelada: 'Cancelada', completada: 'Completada' };
+      const statusLabel = statusLabels[r.status] || r.status;
       const isActive = r.status === 'confirmada' || r.status === 'pendiente';
       const canCancel = r.status !== 'cancelada';
       return '<article class="reserva-card" data-status="' + r.status + '">' +
@@ -1138,15 +1276,22 @@ if (reservasList) {
         '<div class="reserva-tags"><span class="reserva-sport-tag">🏟️ Cancha</span><span class="reserva-status ' + r.status + '">' + statusLabel + '</span></div>' +
         '<h3>' + escapeHtml(r.item) + '</h3>' +
         '<div class="reserva-meta"><span>📅 ' + escapeHtml(r.date) + '</span><span>🕒 ' + escapeHtml(r.time) + '</span></div>' +
+        '<p>Pago: ' + escapeHtml(payment ? payment.estado : 'No disponible para operaciones antiguas') + '</p>' +
         '<div class="reserva-actions">' +
         '<button class="ver-btn" data-court-id="' + escapeHtml(r.courtId) + '" type="button">Ver cancha</button>' +
         (isActive ? '<button class="modify-btn" data-id="' + escapeHtml(r.id) + '" type="button">Modificar</button>' : '') +
         (canCancel ? '<button class="cancel-btn" data-id="' + r.id + '" type="button">Cancelar</button>' : '') +
-        '<button class="comprobante-btn" data-id="' + r.id + '" type="button">Descargar comprobante</button>' +
-        '</div></div><div class="reserva-price"><div class="amount">S/ ' + r.price + '</div><div class="duration">1h</div></div></article>';
+        (payment ? '<a class="button-secondary" href="comprobante.html?id=' + encodeURIComponent(payment.id) + '">Ver comprobante imprimible</a>' : '') +
+        (payment && (payment.estado === 'PENDIENTE' || payment.estado === 'RECHAZADO') && canCancel
+          ? '<button class="registrar-pago-btn" data-id="' + payment.id + '" type="button">' +
+            (payment.estado === 'RECHAZADO' ? 'Reenviar comprobante Yape' : 'Completar pago Yape') + '</button>' : '') +
+        '</div></div><div class="reserva-price"><div class="amount">S/ ' +
+        (payment ? Number(payment.importe).toFixed(2) : Number(r.price).toFixed(2)) +
+        '</div><div class="duration">Importe total</div></div></article>';
     }).join('') : '<div class="empty-state"><h3>No tienes reservas en este filtro.</h3><p>Ve a Canchas para seleccionar un día y horario disponible.</p></div>';
     const active = all.filter(function (r) { return r.status === 'confirmada' || r.status === 'pendiente'; }).length;
-    const spent = all.filter(function (r) { return r.status !== 'cancelada'; }).reduce(function (sum, r) { return sum + Number(r.price || 0); }, 0);
+    const spent = pagosUsuario.filter(function (p) { return p.tipoOperacion === 'RESERVA' && p.estado === 'PAGADO'; })
+      .reduce(function (sum, p) { return sum + Number(p.importe || 0); }, 0);
     const ac = document.getElementById('activas-count'); if (ac) ac.textContent = active;
     const tg = document.getElementById('total-gastado'); if (tg) tg.textContent = 'S/ ' + spent;
   }
@@ -1195,16 +1340,22 @@ if (reservasList) {
       }
       return;
     }
-    const receipt = e.target.closest('.comprobante-btn');
-    if (receipt) { const r = getReservations().find(function (x) { return x.id === receipt.dataset.id; }); if (r) { const blob = new Blob(['SportCourt Perú\nComprobante de reserva\n\nUsuario: ' + r.user + '\nCancha: ' + r.item + '\nFecha: ' + r.date + '\nHorario: ' + r.time + '\nMonto: S/ ' + r.price + '\nEstado: ' + r.status], { type: 'text/plain;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'comprobante-' + r.id + '.txt'; a.click(); URL.revokeObjectURL(a.href); } }
+    const registrarPago = e.target.closest('.registrar-pago-btn');
+    if (registrarPago) {
+      try { await abrirDialogoPagoYape(registrarPago.dataset.id); }
+      catch (error) { alert(error.message || 'No se pudo abrir el pago.'); }
+    }
   });
   cargarReservasDesdeAPI()
+    .then(cargarPagosUsuario)
     .then(function () {
       renderUserReservations(currentFilter);
     })
     .catch(function (error) {
       console.error('Error al cargar datos de reservas:', error);
-      renderUserReservations(currentFilter);
+      cargarPagosUsuario().catch(function (paymentError) {
+        console.error('Error al cargar los comprobantes de pago:', paymentError);
+      }).finally(function () { renderUserReservations(currentFilter); });
     });
 }
 // ---------------------------------------------
@@ -1276,11 +1427,12 @@ function wireEnrollButtons() {
       }
 
       const claseId = Number(btn.dataset.id);
+      const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
 
       const inscripcion = {
         usuarioId: Number(localStorage.getItem('sportcourt_user_id')),
         claseId: claseId,
-        fecha: new Date().toISOString().split('T')[0],
+        fecha: localNow.toISOString().split('T')[0],
         estado: 'inscrita'
       };
 
@@ -1300,13 +1452,24 @@ function wireEnrollButtons() {
           return;
         }
 
-        await respuesta.json();
+        const inscripcionCreada = await respuesta.json();
 
         btn.textContent = 'Inscrito ✓';
         btn.classList.add('enrolled');
         btn.disabled = true;
 
-        alert('¡Inscripción realizada correctamente!');
+        try {
+          const pagoResponse = await fetch(API_URL + '/pagos/inscripcion/' + encodeURIComponent(inscripcionCreada.id), {
+            credentials: 'include'
+          });
+          if (!pagoResponse.ok) throw new Error('No se pudo cargar el pago.');
+          const pago = await pagoResponse.json();
+          await abrirDialogoPagoYape(pago.id);
+        } catch (paymentError) {
+          console.error('Inscripción guardada; no se pudo abrir el flujo de pago:', paymentError);
+          alert('La inscripción se registró. No se pudo abrir el pago ahora; consulta Mis Reservas para continuar.');
+          window.location.href = 'reservas.html';
+        }
 
       } catch (error) {
         console.error('Error al guardar la inscripción:', error);
@@ -1453,6 +1616,8 @@ async function cargarMisInscripciones() {
     }
 
     const inscripciones = asArray(await respuesta.json(), 'GET /inscripciones');
+    const pagosResponse = await fetch(API_URL + '/pagos', { credentials: 'include' });
+    const pagos = pagosResponse.ok ? asArray(await pagosResponse.json(), 'GET /pagos') : [];
 
     const misInscripciones = inscripciones
       .filter(function (i) {
@@ -1465,25 +1630,26 @@ async function cargarMisInscripciones() {
     }
 
     lista.innerHTML = misInscripciones.map(function (i) {
-      if (i.estado === 'cancelada') {
-        return '<div class="mb-3 p-4 bg-white border rounded-lg">' +
-          '<p class="text-sm text-gray-500">Cancelada</p>' +
-          '</div>';
-      }
+      const pago = pagos.find(function (p) { return Number(p.inscripcionId) === Number(i.id); });
 
       const acciones = i.estado === 'inscrita'
         ? '<button type="button" class="modificar-inscripcion-btn mt-2 mr-2 text-blue-600 hover:text-blue-800" data-id="' + escapeHtml(i.id) + '">Modificar</button>' +
           '<button type="button" class="cancelar-inscripcion-btn mt-2 mr-2 text-red-600 hover:text-red-800" data-id="' + escapeHtml(i.id) + '">' +
           'Cancelar inscripción' +
           '</button>' +
-          '<button type="button" class="eliminar-inscripcion-btn mt-2 text-red-800 hover:text-red-900" data-id="' + escapeHtml(i.id) + '">Eliminar inscripción</button>'
+          '<button type="button" class="eliminar-inscripcion-btn mt-2 text-red-800 hover:text-red-900" data-id="' + escapeHtml(i.id) + '">Eliminar inscripción</button>' +
+          (pago && (pago.estado === 'PENDIENTE' || pago.estado === 'RECHAZADO')
+            ? '<button type="button" class="pago-inscripcion-btn mt-2" data-id="' + pago.id + '">' +
+              (pago.estado === 'RECHAZADO' ? 'Reenviar comprobante Yape' : 'Completar pago Yape') + '</button>' : '')
         : '';
 
       return '<div class="mb-3 p-4 bg-white border rounded-lg">' +
         '<p class="font-semibold">Clase #' + escapeHtml(i.claseId) +
         (i.claseNombre ? ' — ' + escapeHtml(i.claseNombre) : '') + '</p>' +
         '<p class="text-sm text-gray-500">Fecha de inscripción: ' + escapeHtml(i.fecha) + '</p>' +
-        '<p class="text-sm text-green-600">Inscrita</p>' +
+        '<p>Estado: ' + escapeHtml(i.estado) + ' · Pago: ' + escapeHtml(pago ? pago.estado : 'No disponible para operaciones antiguas') + '</p>' +
+        (pago ? '<p>Importe: S/ ' + Number(pago.importe).toFixed(2) + '</p>' +
+          '<a class="button-secondary" href="comprobante.html?id=' + encodeURIComponent(pago.id) + '">Ver comprobante imprimible</a>' : '') +
         acciones +
         '</div>';
     }).join('');
@@ -1506,6 +1672,12 @@ async function cargarMisInscripciones() {
     lista.querySelectorAll('.eliminar-inscripcion-btn').forEach(function (boton) {
       boton.addEventListener('click', function () {
         eliminarInscripcion(Number(this.dataset.id));
+      });
+    });
+    lista.querySelectorAll('.pago-inscripcion-btn').forEach(function (boton) {
+      boton.addEventListener('click', async function () {
+        try { await abrirDialogoPagoYape(boton.dataset.id); }
+        catch (error) { alert(error.message || 'No se pudo abrir el pago.'); }
       });
     });
 
@@ -1709,29 +1881,33 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
   // Cargar reservas desde MySQL (todas, porque el panel corre como ADMIN)
   async function cargarReservasAdminDesdeAPI() {
     try {
-      const [respuestaReservas, respuestaCanchas, respuestaUsuarios] = await Promise.all([
+      const [respuestaReservas, respuestaCanchas, respuestaUsuarios, respuestaPagos] = await Promise.all([
         fetch(API_URL + '/reservas', { credentials: 'include' }),
         fetch(API_URL + '/canchas', { credentials: 'include' }),
-        fetch(API_URL + '/usuarios', { credentials: 'include' })
+        fetch(API_URL + '/usuarios', { credentials: 'include' }),
+        fetch(API_URL + '/pagos', { credentials: 'include' })
       ]);
 
-      if (!respuestaReservas.ok || !respuestaCanchas.ok || !respuestaUsuarios.ok) {
+      if (!respuestaReservas.ok || !respuestaCanchas.ok || !respuestaUsuarios.ok || !respuestaPagos.ok) {
         throw new Error('Error HTTP al cargar reservas del panel admin');
       }
 
-      const [reservasRaw, canchasRaw, usuariosRaw] = await Promise.all([
+      const [reservasRaw, canchasRaw, usuariosRaw, pagosRaw] = await Promise.all([
         respuestaReservas.json(),
         respuestaCanchas.json(),
-        respuestaUsuarios.json()
+        respuestaUsuarios.json(),
+        respuestaPagos.json()
       ]);
 
       const reservas = asArray(reservasRaw, 'GET /reservas (admin)');
       const canchas = asArray(canchasRaw, 'GET /canchas (admin)');
       const usuarios = asArray(usuariosRaw, 'GET /usuarios (admin)');
+      const pagos = asArray(pagosRaw, 'GET /pagos (admin)');
 
       return reservas.map(function (r) {
         const cancha = canchas.find(function (c) { return String(c.id) === String(r.canchaId); });
         const usuario = usuarios.find(function (u) { return String(u.id) === String(r.usuarioId); });
+        const pago = pagos.find(function (p) { return Number(p.reservaId) === Number(r.id); });
 
         return {
           id: String(r.id),
@@ -1739,8 +1915,10 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
           item: cancha ? cancha.name : ('Cancha #' + r.canchaId),
           date: r.fecha,
           time: String(r.horaInicio).slice(0, 5) + ' — ' + String(r.horaFin).slice(0, 5),
-          price: cancha ? Number(cancha.price) : 0,
-          status: r.estado
+          price: pago ? Number(pago.importe) : (cancha ? Number(cancha.price) : 0),
+          status: r.estado,
+          paymentStatus: pago ? pago.estado : 'SIN PAGO',
+          paymentId: pago ? pago.id : null
         };
       });
 
@@ -1764,8 +1942,65 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
       adminPanels.forEach(function (p) { p.classList.remove('active'); });
       tab.classList.add('active');
       document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'inscripciones') cargarInscripcionesAdmin();
+      if (tab.dataset.tab === 'pagos') cargarPagosPendientesAdmin();
     });
   });
+
+  async function cargarPagosPendientesAdmin() {
+    const body = document.getElementById('admin-payments-body');
+    try {
+      const response = await fetch(API_URL + '/pagos/pendientes', { credentials: 'include' });
+      if (!response.ok) throw new Error('No se pudieron cargar los pagos pendientes.');
+      const pagos = asArray(await response.json(), 'GET /pagos/pendientes');
+      body.innerHTML = pagos.length ? pagos.map(function (p) {
+        const operation = p.tipoOperacion === 'RESERVA'
+          ? 'Reserva #' + p.reservaId + ' · ' + p.concepto + ' · ' + p.fechaOperacion + ' ' + p.horaInicio
+          : 'Inscripción #' + p.inscripcionId + ' · ' + p.concepto + ' · ' + p.profesor;
+        return '<tr><td>' + escapeHtml(p.codigo) + '</td><td>' + escapeHtml(p.cliente) + '<br>' + escapeHtml(p.email) +
+          '</td><td>' + escapeHtml(operation) + '</td><td>S/ ' + Number(p.importe).toFixed(2) + '</td>' +
+          '<td>' + escapeHtml(p.numeroOperacion) + '</td><td>' +
+          (p.comprobanteDisponible ? '<a target="_blank" rel="noopener noreferrer" href="' + API_URL + '/pagos/' + p.id + '/comprobante">Abrir imagen</a>' : 'Falta imagen') +
+          '</td><td><button class="confirm-payment-btn" data-id="' + p.id + '">Confirmar</button> ' +
+          '<button class="reject-payment-btn" data-id="' + p.id + '">Rechazar</button></td></tr>';
+      }).join('') : '<tr><td colspan="7">No hay pagos pendientes de validación.</td></tr>';
+    } catch (error) {
+      console.error('Error al cargar pagos pendientes:', error);
+      body.innerHTML = '<tr><td colspan="7">No se pudieron cargar los pagos pendientes.</td></tr>';
+    }
+  }
+
+  async function cargarInscripcionesAdmin() {
+    const body = document.getElementById('admin-enrollments-body');
+    try {
+      const [inscripcionesResponse, pagosResponse] = await Promise.all([
+        fetch(API_URL + '/inscripciones', { credentials: 'include' }),
+        fetch(API_URL + '/pagos', { credentials: 'include' })
+      ]);
+      if (!inscripcionesResponse.ok || !pagosResponse.ok) throw new Error('No se pudieron cargar las inscripciones.');
+      const [inscripcionesRaw, pagosRaw] = await Promise.all([inscripcionesResponse.json(), pagosResponse.json()]);
+      const inscripciones = asArray(inscripcionesRaw, 'GET /inscripciones (admin)');
+      const pagos = asArray(pagosRaw, 'GET /pagos (admin)');
+      body.innerHTML = inscripciones.length ? inscripciones.map(function (i) {
+        const pago = pagos.find(function (p) { return Number(p.inscripcionId) === Number(i.id); });
+        const stateOptions = i.estado === 'inscrita'
+          ? '<option value="cancelada">Cancelar</option>' + (pago && pago.estado === 'PAGADO' ? '<option value="finalizada">Finalizar</option>' : '')
+          : (i.estado === 'cancelada' && pago && pago.estado === 'PAGADO' ? '<option value="inscrita">Reactivar</option>' : '');
+        return '<tr><td>' + escapeHtml(pago ? pago.cliente : ('Usuario #' + i.usuarioId)) + '</td>' +
+          '<td>' + escapeHtml(i.claseNombre || ('Clase #' + i.claseId)) + '</td>' +
+          '<td>' + escapeHtml(pago ? (pago.horarioClase + ' · ' + pago.profesor) : '—') + '</td>' +
+          '<td>' + (pago ? 'S/ ' + Number(pago.importe).toFixed(2) + ' · ' + escapeHtml(pago.estado) : '—') + '</td>' +
+          '<td>' + escapeHtml(i.estado) + '</td><td>' +
+          (stateOptions ? '<select class="admin-inscription-state" data-id="' + i.id + '">' + stateOptions + '</select>' +
+            '<button class="save-inscription-state" data-id="' + i.id + '">Actualizar</button>' : '') +
+          (pago ? ' <a href="comprobante.html?id=' + pago.id + '">Comprobante</a>' : '') +
+          '</td></tr>';
+      }).join('') : '<tr><td colspan="6">No hay inscripciones registradas.</td></tr>';
+    } catch (error) {
+      console.error('Error al cargar inscripciones administrativas:', error);
+      body.innerHTML = '<tr><td colspan="6">No se pudieron cargar las inscripciones.</td></tr>';
+    }
+  }
 
   // ---- Render: Canchas ----
   const courtsAdminGrid = document.getElementById('admin-courts-grid');
@@ -1817,10 +2052,13 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
         '<td>' + escapeHtml(r.item) + '</td>' +
         '<td>' + escapeHtml(r.date) + '<br><span style="color:var(--muted);font-size:0.8rem;">' + escapeHtml(r.time) + '</span></td>' +
         '<td>S/ ' + r.price + '</td>' +
-        '<td>' + escapeHtml(r.status) + '</td>' +
+        '<td>' + escapeHtml(r.status) + '<br><small>Pago: ' + escapeHtml(r.paymentStatus) + '</small></td>' +
         '<td>' +
         (cancelada ? '' : '<button class="cancel-item-btn" data-type="reservation" data-id="' + r.id + '">Cancelar</button> ') +
-        '<button class="delete-item-btn" data-type="reservation" data-id="' + r.id + '">Eliminar</button>' +
+        (r.status !== 'completada' && r.paymentStatus === 'PAGADO'
+          ? '<select class="admin-reservation-state" data-id="' + r.id + '"><option value="completada">Completada</option>' +
+            (cancelada ? '<option value="confirmada">Confirmada</option>' : '') + '</select>' +
+            '<button class="save-reservation-state" data-id="' + r.id + '">Actualizar estado</button>' : '') +
         '</td>' +
         '</tr>';
     }).join('');
@@ -2218,6 +2456,75 @@ if (document.body.dataset.page === 'reservas' || document.body.dataset.page === 
     const editBtn = e.target.closest('.edit-item-btn');
     const delBtn = e.target.closest('.delete-item-btn');
     const cancelBtn = e.target.closest('.cancel-item-btn');
+    const saveReservationState = e.target.closest('.save-reservation-state');
+    const saveInscriptionState = e.target.closest('.save-inscription-state');
+    const confirmPayment = e.target.closest('.confirm-payment-btn');
+    const rejectPayment = e.target.closest('.reject-payment-btn');
+
+    if (saveReservationState || saveInscriptionState) {
+      const isReservation = Boolean(saveReservationState);
+      const button = saveReservationState || saveInscriptionState;
+      const select = document.querySelector((isReservation ? '.admin-reservation-state' : '.admin-inscription-state') +
+        '[data-id="' + button.dataset.id + '"]');
+      const resource = isReservation ? 'reservas' : 'inscripciones';
+      const state = select.value;
+      try {
+        const response = await fetch(API_URL + '/' + resource + '/' + button.dataset.id + '/estado', {
+          method: 'PUT',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': await getCsrfTokenAsync() },
+          body: JSON.stringify({ estado: state })
+        });
+        if (!response.ok) {
+          alert(await parseApiError(response, 'No se pudo actualizar el estado.'));
+          return;
+        }
+        if (isReservation) {
+          reservations = await cargarReservasAdminDesdeAPI();
+          renderReservations();
+        } else {
+          await cargarInscripcionesAdmin();
+        }
+      } catch (error) {
+        console.error('Error al actualizar estado:', error);
+        alert('No se pudo conectar con el servidor.');
+      }
+      return;
+    }
+
+    if (confirmPayment || rejectPayment) {
+      const id = (confirmPayment || rejectPayment).dataset.id;
+      let action = 'confirmar';
+      let body = {};
+      if (rejectPayment) {
+        action = 'rechazar';
+        const motivo = window.prompt('Motivo del rechazo (opcional):');
+        if (motivo === null) return;
+        body = { motivo: motivo };
+      } else if (!confirm('Confirma que revisaste los datos de Yape y que el pago corresponde al importe indicado.')) {
+        return;
+      }
+      try {
+        const response = await fetch(API_URL + '/pagos/' + id + '/' + action, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': await getCsrfTokenAsync() },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+          alert(await parseApiError(response, 'No se pudo validar el pago.'));
+          return;
+        }
+        await cargarPagosPendientesAdmin();
+        await cargarInscripcionesAdmin();
+        reservations = await cargarReservasAdminDesdeAPI();
+        renderReservations();
+      } catch (error) {
+        console.error('Error al validar pago:', error);
+        alert('No se pudo conectar con el servidor.');
+      }
+      return;
+    }
 
     if (cancelBtn && cancelBtn.dataset.type === 'reservation') {
       const id = cancelBtn.dataset.id;

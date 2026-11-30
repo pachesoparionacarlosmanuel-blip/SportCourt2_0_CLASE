@@ -41,6 +41,8 @@
       <button class="admin-tab active" data-tab="canchas">Canchas</button>
       <button class="admin-tab" data-tab="clases">Clases</button>
       <button class="admin-tab" data-tab="reservas">Reservas</button>
+      <button class="admin-tab" data-tab="inscripciones">Inscripciones</button>
+      <button class="admin-tab" data-tab="pagos">Pagos Yape</button>
       <button class="admin-tab" data-tab="usuarios">Usuarios</button>
     </div>
 
@@ -50,6 +52,25 @@
         <button class="add-btn" id="add-court-btn">+ Agregar cancha</button>
       </div>
       <div class="admin-grid" id="admin-courts-grid"></div>
+    </section>
+
+    <section class="admin-panel" id="panel-inscripciones">
+      <div class="admin-toolbar"><h2>Inscripciones registradas</h2></div>
+      <table class="data-table">
+        <thead><tr><th>Cliente</th><th>Clase</th><th>Horario / profesor</th><th>Importe</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="admin-enrollments-body"></tbody>
+      </table>
+    </section>
+
+    <section class="admin-panel" id="panel-pagos">
+      <div class="admin-toolbar">
+        <h2>Pagos Yape pendientes de validación</h2>
+        <p>Revisa el número de operación y la imagen antes de confirmar. La carga de una imagen no confirma un pago.</p>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Código</th><th>Cliente</th><th>Operación</th><th>Importe</th><th>Número de operación</th><th>Evidencia</th><th>Revisión</th></tr></thead>
+        <tbody id="admin-payments-body"></tbody>
+      </table>
     </section>
 
     <section class="admin-panel" id="panel-clases">

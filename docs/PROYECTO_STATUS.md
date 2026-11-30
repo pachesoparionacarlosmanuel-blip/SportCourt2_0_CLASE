@@ -1,7 +1,89 @@
 # SportCourt 2.0 - Estado del Proyecto
 
-**Última Actualización:** 2026-09-14  
+## Actualización técnica verificada (2026-11-29)
+
+- Código fuente y configuración revisados directamente.
+- Backend: Java 25 y Spring Boot 4.1.1.
+- Backend verificado con 257 tests (`.\mvnw.cmd clean test`); resultado `0` fallos.
+- Frontend verificado con 10 pruebas Node.js (`npm.cmd test`); resultado `0` fallos.
+- Implementados: sesión/CSRF, registro con correo, recuperación de contraseña,
+  roles `ADMIN`/`CLIENTE`, usuarios con estado, catálogos, CRUD de canchas/clases,
+  reservas e inscripciones, pagos Yape con revisión manual por ADMIN y comprobante
+  interno imprimible/guardable como PDF desde el navegador.
+- Pendiente de despliegue real: confirmar y configurar el dominio público del
+  frontend/backend, CORS/CSP, certificado HTTPS, SMTP en producción y variables
+  de una instancia MySQL de producción. También faltan aplicar la migración de pagos
+  y configurar los datos oficiales Yape. No se verificó una conexión activa a Aiven.
+
+> Nota de contrato vigente: las cuentas nuevas/editadas usan `ADMIN`/`CLIENTE`.
+> Spring Security construye `ROLE_ADMIN`/`ROLE_CLIENTE` solo en la sesión. Las
+> menciones históricas anteriores a `usuario` describen el estado anterior de la
+> normalización y scripts SQL, no el contrato vigente del backend actual.
+
+**Última Actualización:** 2026-11-29
 **Compilación Actual:** BUILD SUCCESS ✅
+
+---
+
+## Estado de reserva, inscripción y pagos Yape (2026-11-29)
+
+### Implementado en el código local
+
+- Reservar una cancha ejecuta en backend las validaciones de fecha, horario y
+  superposición; el precio se calcula por tarifa/hora y duración. Inscribirse conserva
+  la comprobación de cupos y bloqueo de inscripción duplicada.
+- Cada operación nueva crea transaccionalmente un pago `YAPE` `PENDIENTE` asociado a
+  la reserva o inscripción y persiste el importe como `DECIMAL`.
+- El cliente adjunta número de operación e imagen PNG/JPEG (máximo 5 MB). La evidencia
+  se guarda en una carpeta privada; el pago pasa a `PENDIENTE_VALIDACION`, no a pagado.
+- ADMIN revisa las operaciones pendientes y confirma o rechaza. Se guarda el
+  administrador y la fecha; no se puede validar dos veces el mismo intento. Si rechaza,
+  la operación permanece activa para que el cliente pueda reenviar el comprobante en la
+  misma fila de pago, sin infringir `UNIQUE` en reserva/inscripción. ADMIN puede cancelar
+  la operación por separado.
+- El QR configurado se sirve desde `GET /api/pagos/yape/qr`, protegido para usuarios
+  autenticados y ADMIN. `SPORTCOURT_YAPE_QR_PATH` apunta al PNG/JPEG privado,
+  `SPORTCOURT_YAPE_RECIPIENT` contiene el nombre oficial y `SPORTCOURT_YAPE_PHONE` el
+  celular opcional. Se puede continuar con QR, celular o ambos; no se guarda la imagen
+  en el repositorio ni se aprueba el pago automáticamente.
+- Estados de operación admitidos: reserva `confirmada`, `cancelada`, `completada`;
+  inscripción `inscrita`, `cancelada`, `finalizada`. Completar/finalizar requiere pago
+  validado. Cancelar una operación pendiente cancela también el pago pendiente.
+- La página `frontend/comprobante.html` consulta el pago guardado por API y presenta
+  los datos, el importe, método, número y estado real. La opción de impresión del
+  navegador permite guardar como PDF; no hay generador PDF en servidor y el documento
+  es interno, no una factura/boleta electrónica.
+- En la revisión adicional se retiraron métricas no verificadas y botones Google/Facebook
+  sin integración del login. El almacenamiento revisa PNG/JPEG y 5 MB; en las pruebas
+  H2 se comprobó persistencia en disco, acceso 403 a otro cliente y acceso autorizado
+  para ADMIN.
+- API principal: `GET /api/pagos/configuracion`,
+  `GET /api/pagos/reserva/{id}`, `GET /api/pagos/inscripcion/{id}`,
+  `POST /api/pagos/{id}/evidencia`, `GET /api/pagos/pendientes`,
+  `PUT /api/pagos/{id}/confirmar` y `PUT /api/pagos/{id}/rechazar`.
+
+### Pendiente antes de una demostración conectada a producción
+
+- Aplicar con respaldo y revisión manual `backend/src/main/resources/sql/migrate_pagos_yape.sql`
+  a la base existente; no se ejecutó en Aiven ni se verificó contra MySQL real.
+- Configurar únicamente los datos oficiales del negocio con
+  `SPORTCOURT_YAPE_PHONE`, `SPORTCOURT_YAPE_RECIPIENT` y `SPORTCOURT_YAPE_QR_PATH`.
+  El repositorio no contiene los datos oficiales; no transferir con datos de ejemplo.
+- Configurar almacenamiento privado persistente mediante
+  `SPORTCOURT_PAYMENT_EVIDENCE_DIR`, dominio HTTPS, CSP/CORS y SMTP de producción.
+- Las pruebas de flujo usan H2 y verifican persistencia en esa base de prueba; no
+  demuestran persistencia en Aiven ni validación bancaria.
+- La fila conserva el intento vigente: al reenviar se reemplazan el número y la imagen,
+  y se limpian los datos de validación/rechazo previos; no hay historial de intentos en
+  una tabla separada.
+- Se verificó en navegador local el render del comprobante con una respuesta API
+  controlada, la ejecución del botón de impresión y el ocultamiento de navegación en
+  modo impresión. No se generó un PDF real desde el diálogo del navegador ni se
+  capturaron pantallas reales.
+  Espacios para evidencia real:
+  - [Pendiente: captura de reserva y pago Yape del cliente]
+  - [Pendiente: captura de comprobante impreso/Guardar como PDF]
+  - [Pendiente: captura de revisión/confirmación de pago por ADMIN]
 
 ---
 
@@ -70,7 +152,7 @@
 │ FASE 4: TESTING Y VALIDACIÓN                                  │
 │ ✅ COMPLETADA — 2026-09-14 (unit + integración de endpoints)   │
 │                                                                │
-│ - ✅ 130 tests (JUnit 5 + Mockito + 1 @SpringBootTest + 1       │
+│ - ✅ 257 tests (JUnit 5 + Mockito + Spring Boot + integraciones)  │
 │   integración CSRF end-to-end + 47 integration tests de        │
 │   endpoints), 0 fallos                                         │
 │ - ✅ Pruebas de duplicados y superposición de horarios         │
@@ -276,7 +358,7 @@
                           ↕
 ┌─────────────────────────────────────────────────────────┐
 │                   REST API GATEWAY                      │
-│              (Spring Boot 4.1.1, Java 21)               │
+│              (Spring Boot 4.1.1, Java 25)               │
 └─────────────────────────────────────────────────────────┘
               ↓                 ↓               ↓
     ┌──────────────┐  ┌──────────────┐  ┌──────────────┐
@@ -402,7 +484,7 @@
 - `backend/src/test/java/com/sportcourt/backend/` - `BackendApplicationTests` (contexto Spring, perfil
   "test" con H2) + `CsrfLoginFlowTest` (4 tests de integración end-to-end del flujo CSRF, sin mocks)
   + `service/` con 5 suites de unit tests + `controller/` con 6 suites de integración HTTP de
-  endpoints (130 tests en total)
+  endpoints (257 tests verificados en total)
 
 ### Base de Datos
 - `sportcourt_clase` (MySQL)
@@ -505,7 +587,7 @@ DOCUMENTAC.  ████████████████████ ✅ 10
 Progreso General: ████████████████████ 100%
 ```
 
-**Último BUILD:** 2026-09-25 - BUILD SUCCESS ✅ (130/130 tests, 0 fallos, corre en CI)  
+**Último BUILD verificado:** 2026-11-29 - BUILD SUCCESS ✅ (257/257 tests backend y 10/10 frontend, 0 fallos)
 **Cambios de revisión (2026-09-25, 2ª tanda):** una reserva ocupa la cancha completa
 (`ReservaService.validarCanchaDisponible`; `capacidad` pasa a ser solo informativa, por lo que
 las canchas con capacidad NULL ya no necesitan tratamiento especial); nuevo `POST /api/logout`

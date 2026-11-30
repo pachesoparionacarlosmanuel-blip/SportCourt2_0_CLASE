@@ -1,5 +1,17 @@
 # Fase 1: estabilizacion de usuarios
 
+## Funcionalidades actuales incluidas
+
+- Registro público en dos pasos: solicitud de código y verificación.
+- Recuperación de contraseña mediante código enviado por correo.
+- Códigos con expiración, límite de intentos y límite de reenvíos por hora.
+- Contraseñas almacenadas con BCrypt.
+- Perfil autenticado normalizado a `CLIENTE` o `ADMIN`.
+- DNI, nombres, apellidos y nombre de usuario obligatorios para altas nuevas.
+- Estado `ACTIVO`/`INACTIVO` para usuarios existentes.
+- Los administradores pueden crear, editar y dar de baja/reactivar usuarios.
+- Se impide desactivar o cambiar el perfil del último administrador activo.
+
 ## Orden de despliegue de la migracion
 
 La aplicacion conserva `spring.jpa.hibernate.ddl-auto=none`. Hibernate no crea

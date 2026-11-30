@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://localhost:8080 http://127.0.0.1:8080; object-src 'none'; base-uri 'self'; form-action 'self';">
+  <title>Comprobante interno - SportCourt Perú</title>
+  <link rel="stylesheet" href="assets/css/app.min.css">
+  <link rel="stylesheet" href="assets/css/comprobante.css">
+</head>
+<body data-page="comprobante">
+  <nav class="navbar">
+    <a class="brand" href="index.html"><span class="brand-mark">SC</span><span class="brand-name">SportCourt <span>Perú</span></span></a>
+    <div class="nav-links">
+      <a href="index.html">Inicio</a><a href="canchas.html">Canchas</a><a href="clases.html">Clases</a>
+      <a href="reservas.html">Mis operaciones</a><a href="admin.html" class="admin-link">Panel Admin</a>
+    </div>
+    <a class="user-chip" href="perfil.html"><span class="avatar">S</span><span>Cuenta</span></a>
+  </nav>
+  <main class="content receipt-page">
+    <div class="receipt-actions">
+      <a href="reservas.html">← Volver a mis operaciones</a>
+      <button id="print-receipt" type="button" disabled>Imprimir / Guardar PDF</button>
+    </div>
+    <article id="receipt" class="receipt-card" aria-live="polite">
+      <p>Cargando el comprobante guardado…</p>
+    </article>
+    <p class="receipt-disclaimer">Comprobante interno de SportCourt para fines académicos. No es factura ni boleta electrónica autorizada por SUNAT.</p>
+  </main>
+  <script src="assets/js/comprobante.js"></script>
+</body>
+</html>

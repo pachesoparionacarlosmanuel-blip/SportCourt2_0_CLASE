@@ -13,6 +13,15 @@
 > ocupa la cancha completa**: si existe otra reserva activa superpuesta en la misma cancha y
 > fecha, se rechaza (409). `capacidad` es solo informativa (personas que caben), por lo que
 > un valor NULL ya no afecta a las reservas. Método: `validarCanchaDisponible`.
+>
+> ✅ **Actualización (2026-11-29):** las reservas e inscripciones ahora crean un pago
+> Yape `PENDIENTE` dentro del flujo transaccional. Envío de evidencia cambia a
+> `PENDIENTE_VALIDACION`; solo ADMIN puede aprobar o rechazar. Se conserva el precio de la
+> operación al crear el pago y se exige importe positivo. Si ADMIN rechaza, la operación
+> permanece activa y el cliente puede reenviar en la misma fila de pago; así se respetan
+> las claves únicas por reserva/inscripción. Los importes se calculan desde la tarifa
+> actual de cancha/clase. El detalle funcional y los límites de producción están en
+> `docs/PROYECTO_STATUS.md`.
 
 ---
 

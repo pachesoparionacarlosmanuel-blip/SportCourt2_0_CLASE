@@ -3,6 +3,7 @@ package com.sportcourt.backend.controller;
 import com.sportcourt.backend.dto.ReservaDTO;
 import com.sportcourt.backend.model.Reserva;
 import com.sportcourt.backend.service.ReservaService;
+import com.sportcourt.backend.service.PagoService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,9 +23,11 @@ import java.util.List;
 public class ReservaController {
 
     private final ReservaService reservaService;
+    private final PagoService pagoService;
 
-    public ReservaController(ReservaService reservaService) {
+    public ReservaController(ReservaService reservaService, PagoService pagoService) {
         this.reservaService = reservaService;
+        this.pagoService = pagoService;
     }
 
     /**
@@ -66,7 +69,7 @@ public class ReservaController {
      */
     @PostMapping
     public ResponseEntity<Reserva> crearReserva(@Valid @RequestBody ReservaDTO reservaDTO) {
-        Reserva reservaSaved = reservaService.crearReserva(reservaDTO);
+        Reserva reservaSaved = pagoService.crearReservaConPago(reservaDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(reservaSaved);
     }
 
@@ -78,7 +81,7 @@ public class ReservaController {
             @PathVariable Integer id,
             @Valid @RequestBody ReservaDTO reservaDTO) {
 
-        Reserva reservaSaved = reservaService.actualizarReserva(id, reservaDTO);
+        Reserva reservaSaved = pagoService.actualizarReserva(id, reservaDTO);
         return ResponseEntity.ok(reservaSaved);
     }
 
@@ -87,8 +90,17 @@ public class ReservaController {
      */
     @PutMapping("/{id}/cancelar")
     public ResponseEntity<Reserva> cancelarReserva(@PathVariable Integer id) {
-        Reserva reservaSaved = reservaService.cancelarReserva(id);
+        Reserva reservaSaved = pagoService.cancelarReserva(id);
         return ResponseEntity.ok(reservaSaved);
+    }
+
+    @PutMapping("/{id}/estado")
+    public ResponseEntity<Reserva> cambiarEstado(
+            @PathVariable Integer id,
+            @RequestBody java.util.Map<String, String> body) {
+        String estado = body == null ? null : body.get("estado");
+        pagoService.cambiarEstadoReservaPorReserva(id, estado);
+        return ResponseEntity.ok(reservaService.obtenerReserva(id));
     }
 
     /**

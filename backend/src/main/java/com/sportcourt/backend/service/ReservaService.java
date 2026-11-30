@@ -54,7 +54,10 @@ public class ReservaService {
         reservaDTO.setUsuarioId(usuarioAutenticadoId);
 
         // Validación 2: Cancha existe
-        canchaService.obtenerCancha(reservaDTO.getCanchaId());
+        com.sportcourt.backend.model.Cancha cancha = canchaService.obtenerCancha(reservaDTO.getCanchaId());
+        if (cancha.getStatus() == null || !"disponible".equalsIgnoreCase(cancha.getStatus())) {
+            throw new BusinessException("La cancha seleccionada no está disponible para reservas");
+        }
 
         // Serializa las reservas concurrentes sobre la misma cancha hasta
         // que esta transacción termine (evita reservas superpuestas).
@@ -181,6 +184,21 @@ public class ReservaService {
 
         reserva.setEstado("cancelada");
         return reservaRepository.save(reserva);
+    }
+
+    public Reserva cambiarEstadoAdministrativo(Integer id, String estado) {
+        exigirAdmin();
+        Reserva reserva = obtenerReserva(id);
+        reserva.setEstado(estado);
+        return reservaRepository.save(reserva);
+    }
+
+    private void exigirAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo ADMIN puede cambiar el estado");
+        }
     }
 
     /**

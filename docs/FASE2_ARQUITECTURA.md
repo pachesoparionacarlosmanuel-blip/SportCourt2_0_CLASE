@@ -7,6 +7,25 @@
 > Fase 2 tal como ocurrió en su momento (2026-09-08) y no se reescribe. Ver
 > `docs/PROYECTO_STATUS.md` (Fase 1C) para el estado actual.
 
+## Actualización verificada
+
+- El proyecto usa Java 25 con Spring Boot 4.1.1.
+- Existen más DTOs que los cinco mencionados históricamente: también están
+  `LoginRequest`, `LoginResponse`, `SolicitudRegistroRequest`,
+  `VerificarRegistroRequest`, `SolicitudRecuperacionRequest`,
+  `RestablecerPasswordRequest` y `CambiarClaseInscripcionRequest`.
+- `UsuarioDTO` incluye DNI, nombres, apellidos, usuario y estado además de los
+  campos originales.
+- La autenticación usa sesión HTTP y CSRF; no usa JWT.
+- El módulo `Pago` (`PagoService`, `PagoRepository`, `PagoController`) conserva en
+  MySQL el pago Yape asociado a una reserva o inscripción, con importe snapshot,
+  operación, evidencia referenciada y auditoría de la validación. El archivo de
+  evidencia se guarda fuera del frontend público y se sirve solo tras autorización.
+- El endpoint de comprobante alimenta una página de impresión del navegador; “Guardar
+  como PDF” es una función de impresión del cliente, no un generador PDF servidor.
+- Para producción se requiere la migración aditiva `migrate_pagos_yape.sql`, aplicada
+  manualmente en la base existente; `ddl-auto=none` se conserva.
+
 ## 📋 Resumen Ejecutivo
 
 **Estado**: ✅ COMPLETADA Y COMPILADA
@@ -213,7 +232,7 @@ ReservaDTO:
 ✅ BUILD SUCCESS
 Total time: 6.441 s
 Files compiled: 32 source files
-Target: Java 21 (openjdk "21.0.1")
+Target histórico: Java 21 (openjdk "21.0.1")
 JAR: backend-0.0.1-SNAPSHOT.jar (en target/)
 ```
 
