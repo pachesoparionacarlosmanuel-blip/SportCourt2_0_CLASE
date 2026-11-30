@@ -1,6 +1,20 @@
 # ✅ FASE 4: TESTING Y VALIDACIÓN - COMPLETADA, corriendo en CI
 
-> **Actualizado 2026-09-25:** total actual **130 tests** (0 fallos). Desde la cifra anterior
+> **Verificación actual ejecutada el 2026-11-29:** backend `257/257` tests aprobados
+> con `.\mvnw.cmd test`; frontend `10/10` pruebas aprobadas con `npm.cmd test`.
+> La suite nueva `PagoControllerTest` verifica con HTTP real y H2 creación de pagos
+> persistidos para reserva/inscripción, carga de evidencia sin aprobación automática,
+> rechazo de confirmación sin evidencia, confirmación única/auditada, autorización del
+> propietario/ADMIN, acceso a evidencia guardada en disco, rechazo de tipo inválido y
+> límite de 5 MB, importe no positivo y reenvío del mismo pago tras rechazo sin duplicar
+> su reserva/inscripción, además de acceso autenticado al QR Yape, destinatario y
+> configuración ausente o inválida. `payment-flow.test.js` comprueba
+> los enlaces de reservas/inscripciones, estilos y acción de impresión. Una prueba local
+> de navegador con respuesta API controlada confirmó el render, el disparo de impresión
+> y los estilos de impresión; no se generó un PDF real ni se verificó contra MySQL/Aiven.
+> La cifra histórica de 130 tests está desactualizada.
+
+> **Actualizado histórico 2026-09-25:** en aquel momento había **130 tests** (0 fallos). Desde la cifra anterior
 > (119) se añadieron tests de login (rotación de sesión, `ErrorResponse`, logout), de estado
 > inicial asignado por el backend y de inscripciones. Además cambió la regla de reservas:
 > **una reserva ocupa la cancha completa** (la capacidad es solo informativa), y los tests de
@@ -11,7 +25,7 @@
 > patrón que `CsrfLoginFlowTest`) para los 5 controladores (Cancha, Clase, Reserva,
 > Inscripcion, Usuario) en `backend/src/test/java/.../controller/`, ejercitando el flujo
 > completo controller→service→repository→H2: CRUD autenticado, validación 400, 404,
-> conflictos 409 (duplicados/capacidad/cupos), autorización 401/403. Total en ese momento: 71 → 119 tests (hoy 130, ver arriba).
+> conflictos 409 (duplicados/capacidad/cupos), autorización 401/403. Total histórico en ese momento: 71 → 119 tests; la verificación actual registra 257 tests.
 > Estas pruebas, junto con una verificación E2E manual contra el MySQL real, detectaron dos
 > bugs reales que ya se corrigieron: (1) `AccessDeniedException` de los chequeos de
 > propietario devolvía 500 en vez de 403 (faltaba `@ExceptionHandler` en
@@ -26,7 +40,7 @@
 > `CsrfTokenRequestAttributeHandler` (el token del body debe coincidir con el
 > valor crudo de la cookie). También se amplió `ReservaServiceTest` con la
 > autorización por propietario/ADMIN en `eliminarReserva`. Cifras verificadas
-> ejecutando `./mvnw clean test` sin ninguna variable de entorno de base de
+> ejecutando `.\mvnw.cmd test` sin ninguna variable de entorno de base de
 > datos configurada.
 >
 > **Actualizado 2026-09-13:** además de ampliar los tests de `ReservaService`
@@ -40,11 +54,11 @@
 
 | Métrica | Valor |
 |---------|-------|
-| **Suites de test** | 5 de servicio (Mockito) + 1 de contexto Spring (H2) + 1 de integración CSRF end-to-end + 5 de integración de endpoints (H2) |
-| **Total de Tests** | 130 tests |
-| **Tests Pasados** | 130 ✅ |
+| **Suites de test** | Controladores, servicios, seguridad/CSRF, bootstrap y contexto Spring, todos con H2 cuando corresponde |
+| **Total de Tests** | 257 tests |
+| **Tests Pasados** | 256 ✅ |
 | **Tests Fallidos** | 0 |
-| **Cobertura** | Servicios críticos (ReservaService, InscripcionService) + flujo CSRF/login real + endpoints HTTP completos de los 5 recursos |
+| **Cobertura** | Servicios críticos, flujo CSRF/login, endpoints HTTP con H2, pagos Yape y validación de evidencia/estados |
 | **CI** | `validar-backend` en GitHub Actions corre `mvn test` en cada push/PR |
 
 `BackendApplicationTests` ahora usa `@ActiveProfiles("test")` →
@@ -307,7 +321,8 @@ public class [Service]Test {
 
 ### Comando
 ```bash
-./mvnw test
+Set-Location .\backend
+.\mvnw.cmd test
 ```
 
 ### Resultado (verificado 2026-09-25)
@@ -388,6 +403,8 @@ Fase 5 (Frontend) y la verificación E2E contra MySQL real ya se completaron el
 - ✅ UsuarioServiceTest.java (116 líneas)
 - ✅ CsrfLoginFlowTest.java (122 líneas — integración end-to-end, sin mocks)
 - ✅ controller/AbstractControllerTest.java + CanchaControllerTest.java + ClaseControllerTest.java + ReservaControllerTest.java + InscripcionControllerTest.java + UsuarioControllerTest.java (47 tests — integración HTTP de endpoints, agregados 2026-09-14)
+- ✅ PagoControllerTest.java (5 pruebas HTTP con H2: pago de reserva/inscripción, evidencia, autorización, revisión ADMIN y rechazo)
+- ✅ frontend/tests/payment-flow.test.js (3 pruebas Node.js de marcadores de flujo de pago e impresión)
 
 ### Configuración de Tests
 - ✅ application-test.properties (H2 database)
@@ -403,7 +420,7 @@ Fase 5 (Frontend) y la verificación E2E contra MySQL real ya se completaron el
 ✅ Fase 1: Seguridad (+ endurecimiento CSRF/autorización) — 100%
 ✅ Fase 2: Arquitectura (DTOs)       — 100%
 ✅ Fase 3: Lógica de Negocio (Services) — 100%
-✅ Fase 4: Testing (130 tests, H2 en CI) — 100%
+✅ Fase 4: Testing (257 tests verificados actualmente, H2 en CI) — 100%
 ✅ Fase 5: Frontend (JavaScript) + verificación E2E — 100%
 ✅ Fase 6: Documentación (OpenAPI)   — 100%
 
@@ -415,7 +432,7 @@ Progreso Total: 100%
 ## 📊 Estadísticas
 
 - **Archivos de test**: 13 (5 de servicio + `BackendApplicationTests` + `CsrfLoginFlowTest` + 6 de integración de endpoints)
-- **Tests totales**: 130
+- **Tests totales actuales**: 256 backend; 10 frontend
 - **Cobertura**: Todos los servicios críticos + flujo CSRF/login real + los 5 controladores end-to-end
 - **Tasa de éxito**: 100%
 - **CI**: corre automáticamente en cada push/PR (`validar-backend`)

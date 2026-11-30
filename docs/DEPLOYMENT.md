@@ -6,7 +6,7 @@ crean bases de datos nuevas y ningún cambio destructivo se hace sin autorizaci�
 
 ## 1. Requisitos del servidor
 
-- Java 25 (JRE es suficiente para ejecutar el `.jar`)
+- Java 25 (JRE/JDK compatible con Java 25)
 - MySQL 8+ accesible desde el servidor del backend
 - Node.js 20+ (solo en la máquina donde se compile el CSS, no hace falta en producción)
 - Un servidor de archivos estáticos para el frontend (Nginx, Apache, o cualquier hosting estático)
@@ -28,6 +28,16 @@ con el procedimiento autorizado para el entorno. La migración conserva los valo
 ya estén usados en `cancha.tipo` y `clase.nivel`; esta tarea no la ejecuta contra Aiven.
 Después de aplicarla, verifica `GET /api/catalogos/deportes` y
 `GET /api/catalogos/niveles-clase`.
+
+El flujo de pagos académicos Yape agrega la tabla `pago` mediante
+`backend/src/main/resources/sql/migrate_pagos_yape.sql`. Es una migración aditiva:
+revísala, respalda la base existente y aplícala una sola vez con el procedimiento
+autorizado antes de desplegar esta versión. No se ejecutó en Aiven y no se generan
+pagos retroactivos para operaciones históricas. Mantén `ddl-auto=none`; no ejecutes
+`schema.sql` como migración de producción.
+La definición de `pago` en `schema.sql` se mantiene equivalente a la migración,
+incluidas restricciones de importe positivo y asociación única; ambas usan sintaxis
+compatible con MySQL 8.4 (`CHECK` y `DATETIME DEFAULT CURRENT_TIMESTAMP`).
 
 Referencia del esquema, derivado directamente de las entidades JPA en
 `backend/src/main/java/com/sportcourt/backend/model/` (no es un script para ejecutar
@@ -98,6 +108,43 @@ entorno donde corra el `.jar` (systemd, Docker, panel del hosting, etc.):
 | `DB_USERNAME` | usuario de MySQL con acceso solo a `sportcourt_clase` |
 | `DB_PASSWORD` | contraseña real (nunca la del `.env.example`) |
 | `SERVER_PORT` | puerto interno del backend (por defecto `8080`) |
+| `MAIL_HOST` | servidor SMTP (default `smtp.gmail.com`) |
+| `MAIL_PORT` | puerto SMTP (default `587`) |
+| `MAIL_USERNAME` | cuenta/remitente SMTP |
+| `MAIL_PASSWORD` | secreto SMTP o contraseña de aplicación |
+| `MAIL_FROM` | remitente opcional; por defecto usa `MAIL_USERNAME` |
+| `SPORTCOURT_YAPE_PHONE` | número de celular oficial para recibir por Yape; vacío hasta contar con dato confirmado |
+| `SPORTCOURT_YAPE_RECIPIENT` | nombre oficial del destinatario Yape; vacío hasta confirmar el dato |
+| `SPORTCOURT_YAPE_QR_PATH` | ruta privada al QR oficial PNG/JPEG; opcional |
+| `SPORTCOURT_PAYMENT_EVIDENCE_DIR` | carpeta privada persistente para evidencias; default `./data/payment-evidence` |
+
+El código no incluye una URL real de Aiven ni credenciales reales. Para una base
+existente de Aiven u otro hosting MySQL, `DB_URL` debe ser la URL JDBC proporcionada
+por el proveedor, con SSL/parámetros solo si el proveedor los requiere.
+
+Yape es una transferencia revisada manualmente, no una integración bancaria. No se
+deben pedir ni guardar claves Yape, OTP o contraseñas bancarias. No configures un QR o
+número de ejemplo como si fuera el dato oficial. La evidencia queda fuera del frontend
+estático; restringe el acceso al directorio y conserva respaldos según la política del
+entorno. Las descargas pasan por la API con comprobación de propietario/ADMIN.
+
+En PowerShell, configura los valores oficiales únicamente en el entorno local/de
+producción protegido, nunca en Git:
+
+```powershell
+$env:SPORTCOURT_YAPE_PHONE = '<numero-oficial>'
+$env:SPORTCOURT_YAPE_RECIPIENT = '<nombre-oficial-del-destinatario>'
+$env:SPORTCOURT_YAPE_QR_PATH = '<ruta-privada-al-qr-oficial.png>'
+$env:SPORTCOURT_PAYMENT_EVIDENCE_DIR = '<ruta-privada-persistente>'
+```
+
+Los valores entre `<...>` son marcadores: no son datos utilizables. La ruta del QR
+debe señalar a un archivo PNG/JPEG legible fuera del repositorio. El endpoint
+`GET /api/pagos/yape/qr` requiere autenticación y no almacena la imagen en el frontend.
+Si el QR no está configurado o no es válido, la API lo informa y la interfaz advierte
+al cliente. Puede usarse el QR, el celular o ambos; al menos uno debe estar configurado
+para continuar. Antes de transferir, el cliente debe verificar el destinatario en Yape.
+La validación del pago sigue siendo manual.
 
 ### Bootstrap temporal del primer administrador
 
@@ -171,8 +218,10 @@ contraseña ni su hash.
 ## 4. Build y ejecución del backend
 
 ```bash
-cd backend
-./mvnw clean package -DskipTests   # o sin -DskipTests si quieres correr los 130 tests antes
+Set-Location .\backend
+.\mvnw.cmd clean package -DskipTests
+# Para ejecutar los tests actuales antes del build:
+# .\mvnw.cmd clean package
 java -jar target/backend-0.0.1-SNAPSHOT.jar
 ```
 
@@ -183,8 +232,8 @@ de la sección anterior.
 ## 5. Build y despliegue del frontend
 
 ```bash
-npm install
-npm run build:css   # genera frontend/assets/css/app.min.css minificado
+npm.cmd install
+npm.cmd run build:css   # genera frontend/assets/css/app.min.css minificado
 ```
 
 Sube el contenido de la carpeta [frontend/](../frontend/) (los `.html` y `assets/`) a tu

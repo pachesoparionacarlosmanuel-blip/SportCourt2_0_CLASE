@@ -164,6 +164,19 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(errorResponse, HttpStatus.SERVICE_UNAVAILABLE);
     }
 
+    @ExceptionHandler(ServicioPagoException.class)
+    public ResponseEntity<ErrorResponse> handleServicioPagoException(
+            ServicioPagoException ex,
+            WebRequest request) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                LocalDateTime.now().format(formatter),
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "Payment Service Unavailable",
+                ex.getMessage(),
+                request.getDescription(false).replace("uri=", ""));
+        return new ResponseEntity<>(errorResponse, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     /**
      * Maneja AccessDeniedException (chequeos de propietario/rol lanzados
      * manualmente en los servicios, p. ej. reserva o inscripción de otro

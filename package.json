@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "npx @tailwindcss/cli -i ./frontend/assets/css/app.css -o ./frontend/assets/css/app.min.css --watch",
     "build:css": "npx @tailwindcss/cli -i ./frontend/assets/css/app.css -o ./frontend/assets/css/app.min.css --minify",
-    "test": "node --check frontend/assets/js/app.js && node --check frontend/assets/js/catalogos-ui.js && node --check frontend/assets/js/court-presentation.js && node --test frontend/tests/catalogos-ui.test.js frontend/tests/login-csp.test.js frontend/tests/court-presentation.test.js"
+    "test": "node --check frontend/assets/js/app.js && node --check frontend/assets/js/comprobante.js && node --check frontend/assets/js/catalogos-ui.js && node --check frontend/assets/js/court-presentation.js && node --test frontend/tests/catalogos-ui.test.js frontend/tests/login-csp.test.js frontend/tests/court-presentation.test.js frontend/tests/payment-flow.test.js"
   },
   "repository": {
     "type": "git",

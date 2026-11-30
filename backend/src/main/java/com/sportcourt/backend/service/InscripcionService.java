@@ -201,6 +201,17 @@ public class InscripcionService {
         return inscripcionRepository.save(inscripcion);
     }
 
+    public Inscripcion cambiarEstadoAdministrativo(Integer id, String estado) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities().stream()
+                .noneMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Solo ADMIN puede cambiar el estado");
+        }
+        Inscripcion inscripcion = obtenerInscripcion(id);
+        inscripcion.setEstado(estado);
+        return inscripcionRepository.save(inscripcion);
+    }
+
     /**
      * Eliminar una inscripción
      */

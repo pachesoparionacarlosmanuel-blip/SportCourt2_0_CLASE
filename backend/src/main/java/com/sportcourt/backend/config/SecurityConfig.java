@@ -139,6 +139,19 @@ public class SecurityConfig {
                                                                 "/api/usuarios/**")
                                                 .hasRole("ADMIN")
 
+                                                .requestMatchers(
+                                                                HttpMethod.GET,
+                                                                "/api/pagos/pendientes")
+                                                .hasRole("ADMIN")
+
+                                                .requestMatchers(
+                                                                HttpMethod.PUT,
+                                                                "/api/pagos/*/confirmar",
+                                                                "/api/pagos/*/rechazar",
+                                                                "/api/reservas/*/estado",
+                                                                "/api/inscripciones/*/estado")
+                                                .hasRole("ADMIN")
+
                                                 .requestMatchers(org.springframework.http.HttpMethod.DELETE,
                                                                 "/api/reservas/**")
                                                 .hasRole("ADMIN")

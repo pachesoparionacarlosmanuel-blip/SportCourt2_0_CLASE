@@ -4,6 +4,7 @@ import com.sportcourt.backend.dto.CambiarClaseInscripcionRequest;
 import com.sportcourt.backend.dto.InscripcionDTO;
 import com.sportcourt.backend.model.Inscripcion;
 import com.sportcourt.backend.service.InscripcionService;
+import com.sportcourt.backend.service.PagoService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -23,9 +24,11 @@ import java.util.List;
 public class InscripcionController {
 
     private final InscripcionService inscripcionService;
+    private final PagoService pagoService;
 
-    public InscripcionController(InscripcionService inscripcionService) {
+    public InscripcionController(InscripcionService inscripcionService, PagoService pagoService) {
         this.inscripcionService = inscripcionService;
+        this.pagoService = pagoService;
     }
 
     /**
@@ -67,7 +70,7 @@ public ResponseEntity<Inscripcion> buscarInscripcion(
      */
     @PostMapping
     public ResponseEntity<Inscripcion> crearInscripcion(@Valid @RequestBody InscripcionDTO inscripcionDTO) {
-        Inscripcion inscripcionSaved = inscripcionService.crearInscripcion(inscripcionDTO);
+        Inscripcion inscripcionSaved = pagoService.crearInscripcionConPago(inscripcionDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(inscripcionSaved);
     }
 
@@ -78,7 +81,7 @@ public ResponseEntity<Inscripcion> buscarInscripcion(
     public ResponseEntity<Inscripcion> cambiarClaseInscripcion(
             @PathVariable Integer id,
             @Valid @RequestBody CambiarClaseInscripcionRequest request) {
-        Inscripcion inscripcionSaved = inscripcionService.cambiarClaseInscripcion(id, request.getClaseId());
+        Inscripcion inscripcionSaved = pagoService.cambiarClaseInscripcion(id, request.getClaseId());
         return ResponseEntity.ok(inscripcionSaved);
     }
 
@@ -87,8 +90,17 @@ public ResponseEntity<Inscripcion> buscarInscripcion(
      */
     @PutMapping("/{id}/cancelar")
     public ResponseEntity<Inscripcion> cancelarInscripcion(@PathVariable Integer id) {
-        Inscripcion inscripcionSaved = inscripcionService.cancelarInscripcion(id);
+        Inscripcion inscripcionSaved = pagoService.cancelarInscripcion(id);
         return ResponseEntity.ok(inscripcionSaved);
+    }
+
+    @PutMapping("/{id}/estado")
+    public ResponseEntity<Inscripcion> cambiarEstado(
+            @PathVariable Integer id,
+            @RequestBody java.util.Map<String, String> body) {
+        String estado = body == null ? null : body.get("estado");
+        pagoService.cambiarEstadoInscripcionPorInscripcion(id, estado);
+        return ResponseEntity.ok(inscripcionService.obtenerInscripcion(id));
     }
 
     /**

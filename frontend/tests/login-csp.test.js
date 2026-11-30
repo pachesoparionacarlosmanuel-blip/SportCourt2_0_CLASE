@@ -15,6 +15,10 @@ test('login mantiene CSP sin scripts ni manejadores inline', function () {
   assert.match(scripts[0][1], /\bsrc=["']assets\/js\/app\.js["']/i);
   assert.equal(scripts[0][2].trim(), '');
   assert.match(appJs, /loginForm\.addEventListener\('submit'/);
+  assert.doesNotMatch(loginHtml, /visual-stats|2,400\+|98%|Canchas premium|#1 Complejo/i);
+  assert.doesNotMatch(loginHtml, /social-row|social-btn|Google|Facebook/i);
+  assert.match(loginHtml, /Gestión deportiva/);
+  assert.match(loginHtml, /Consulta canchas y clases/);
 });
 
 test('login muestra el mismo mensaje neutro ante cualquier rechazo de autenticación', function () {

@@ -73,11 +73,13 @@ No crear una segunda base de datos ni cambiar el nombre de la base de datos.
 Tablas principales:
 
 - usuarios
-- perfil
 - cancha
 - clase
 - reserva
 - inscripcion
+- codigo_verificacion
+- catalogo_deporte
+- catalogo_nivel_clase
 
 MySQL debe ser la fuente principal de persistencia de los datos de negocio.
 
@@ -103,6 +105,9 @@ Endpoints principales:
 - `/api/clases`
 - `/api/reservas`
 - `/api/inscripciones`
+- `/api/registro`
+- `/api/password`
+- `/api/catalogos`
 
 El Backend debe encargarse de:
 
